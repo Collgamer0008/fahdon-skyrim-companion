@@ -1,0 +1,2 @@
+# Fallback when the question type is unclear.
+Answer the question directly from the evidence. If it is ambiguous, answer the most likely reading and offer the other briefly.

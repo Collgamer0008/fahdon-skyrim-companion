@@ -1,0 +1,18 @@
+# personal data: frozen copies of the author's saves (tests/fixtures/README.txt)
+app/tests/fixtures/*.ess
+# generated: UESP export (rebuild with app/tools/export_uesp.py), plugin build output
+uesp/
+plugin/build/
+plugin/build.log
+__pycache__/
+.pytest_cache/
+
+# eval outputs contain in-game book text (Bethesda's, not ours to redistribute) and save details;
+# headline numbers are recorded in README.md
+eval/answers/results/
+# fine-tuning: anything built from game texts stays private; checkpoints/GGUFs are large
+finetune/data/fahdon_lore_qa_private/
+finetune/runs/
+finetune/results/
+*.gguf
+*.safetensors

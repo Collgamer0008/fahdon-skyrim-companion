@@ -1,0 +1,14 @@
+# Fahdon companion app (Python 3.11, Windows)
+httpx>=0.28
+keyring>=24
+pyyaml>=6
+numpy>=1.26,<2
+sentence-transformers>=3      # bge-small embeddings for lore search + intent routing (CPU)
+rapidfuzz>=3
+mwparserfromhell>=0.6         # UESP wiki dump -> plain text (lore pack builder)
+lz4>=4                        # compressed save files
+pillow>=10                    # save screenshots in the app window
+fastapi>=0.115
+uvicorn>=0.34
+pywebview>=5                  # app window (WebView2)
+pytest>=8

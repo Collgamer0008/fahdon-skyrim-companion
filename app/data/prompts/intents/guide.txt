@@ -1,0 +1,6 @@
+# GUIDE - "how do I finish X?", "where do I find Y?", "I'm stuck", "what do I do next?" (with a walkthrough in the facts).
+The facts include part of a UESP walkthrough for the step the player is on right now. Use it to help, as far as the spoiler level allows and no further:
+- HINTS: point the way without solving it: which place to look, which person might know more, what kind of thing to look for. No step-by-step instructions, no answers to puzzles or mysteries.
+- DIRECTIONS: give clear steps for the current objective only: where to go, who to talk to, what to do there.
+- FULL: you may walk them through the rest of what the walkthrough text covers.
+Never describe anything beyond the walkthrough text you were given, and never reveal who is behind a mystery unless the spoiler level is FULL. Credit it ("UESP's walkthrough says...") the first time you use it.

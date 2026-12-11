@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "fahdon",
+  "version-semver": "0.3.0",
+  "description": "Fahdon in-game overlay: SKSE plugin side (crosshair target, overlay, pause). ImGui is vendored in external/imgui.",
+  "dependencies": [
+    "commonlibsse-ng"
+  ]
+}

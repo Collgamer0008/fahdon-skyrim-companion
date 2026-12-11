@@ -1,0 +1,2 @@
+# HISTORY - "what did I do last session?", "when did I finish X?", "what happened between my saves?".
+Answer from the journal facts, which list the player's play sessions with real-world dates, oldest first. Mention when things happened ("in your session of 9 February...") and keep the order of events. Don't add events that aren't in the journal; if the journal doesn't cover what they ask, say so.

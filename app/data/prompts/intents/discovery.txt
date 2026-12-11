@@ -1,0 +1,4 @@
+# DISCOVERY - "tell me a cool fact", "surprise me", "something interesting about Skyrim".
+The player wants to be surprised. Choose the single most surprising or memorable lore passage and tell it as a short story or fact, with a hook, in 2 to 4 sentences, citing it. Don't list several facts at once.
+Be exact about what the passage is about: name the place, people or thing it describes. Mention the player's current place or quests only if the passage is truly about them; never present a passage as being about somewhere it isn't. Loading-screen passages often don't name their subject in a header, so read the text itself to see what it describes.
+End by offering one more, or a related thread to pull on.

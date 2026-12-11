@@ -1,0 +1,88 @@
+# Router eval set v1: held-out phrasings (none of these appear in app/data/intents.yaml, the router's exemplars).
+# A case passes when every intent in `expect` is among the router's intents and none in `forbid` is.
+# `entity` (optional): a linked entity whose name contains this text (case-insensitive) must be found.
+# `typo: true` marks questions with spelling mistakes (the app runs the speller first, so does this eval).
+
+# --- story so far -------------------------------------------------------------------------------------------
+- {q: "it's been ages since I played, what's my character been up to", expect: [PROGRESS_OVERVIEW], forbid: [STATS]}
+- {q: "bring me up to speed on my game", expect: [PROGRESS_OVERVIEW]}
+- {q: "what's the situation in my playthrough right now", expect: [PROGRESS_OVERVIEW]}
+- {q: "which quests did I leave unfinished", expect: [PROGRESS_OVERVIEW]}
+- {q: "where am I in the story", expect: [PROGRESS_OVERVIEW], forbid: [SURROUNDINGS]}
+- {q: "how far along is my main questline", expect: [PROGRESS_OVERVIEW]}
+
+# --- history / journal --------------------------------------------------------------------------------------
+- {q: "what did I get done in my previous play session", expect: [HISTORY]}
+- {q: "when did I become thane of whiterun", expect: [HISTORY]}
+- {q: "what have I been doing recently", expect: [HISTORY]}
+- {q: "list what I achieved over time", expect: [HISTORY]}
+
+# --- quest detail -------------------------------------------------------------------------------------------
+- {q: "how is my thieves guild story going", expect: [QUEST_DETAIL]}
+- {q: "did I ever finish the dawnguard quests", expect: [QUEST_DETAIL]}
+- {q: "remind me what happened with the companions", expect: [QUEST_DETAIL]}
+- {q: "have I picked a side in the civil war", expect: [QUEST_DETAIL]}
+- {q: "what's happened so far in the dark brotherhood quests", expect: [QUEST_DETAIL]}
+
+# --- next step / guide --------------------------------------------------------------------------------------
+- {q: "what am I supposed to do now", expect: [NEXT_STEP]}
+- {q: "I'm lost, where should I head next", expect: [NEXT_STEP]}
+- {q: "what's the next thing to do in the main quest", expect: [NEXT_STEP]}
+- {q: "how do I get into the thalmor embassy", expect: [GUIDE], forbid: [PROGRESS_OVERVIEW]}
+- {q: "where can I find the dragonstone", expect: [GUIDE], forbid: [PROGRESS_OVERVIEW]}
+- {q: "how to beat the boss in bloodskal barrow", expect: [GUIDE]}
+- {q: "help me finish this quest", expect: [GUIDE]}
+
+# --- people -------------------------------------------------------------------------------------------------
+- {q: "who's delphine", expect: [NPC], entity: "Delphine"}
+- {q: "what's the deal with brynjolf", expect: [NPC], entity: "Brynjolf"}
+- {q: "tell me about jarl balgruuf", expect: [NPC], entity: "Balgruuf"}
+- {q: "is lydia still with me", expect: [NPC], entity: "Lydia"}
+- {q: "who is the leader of the stormcloaks", expect: [NPC]}
+- {q: "what do the books say about paarthurnax", expect: [NPC], entity: "Paarthurnax"}
+
+# --- lore ---------------------------------------------------------------------------------------------------
+- {q: "why did the dwarves vanish", expect: [LORE]}
+- {q: "explain the oblivion crisis", expect: [LORE]}
+- {q: "what do nords believe about the afterlife", expect: [LORE]}
+- {q: "who created the world in elder scrolls mythology", expect: [LORE]}
+- {q: "what's the history between the elves and the empire", expect: [LORE]}
+- {q: "what are the falmer", expect: [LORE]}
+- {q: "who are the greybeards", expect: [LORE]}
+- {q: "what is the thu'um", expect: [LORE]}
+- {q: "what happend to the dwemr", expect: [LORE], typo: true}
+- {q: "who is alduinn", expect: [LORE], typo: true}
+
+# --- discovery ----------------------------------------------------------------------------------------------
+- {q: "tell me something interesting", expect: [DISCOVERY], forbid: [PROGRESS_OVERVIEW, CHITCHAT]}
+- {q: "give me a random lore fact", expect: [DISCOVERY], forbid: [PROGRESS_OVERVIEW]}
+- {q: "surprise me with some skyrim trivia", expect: [DISCOVERY], forbid: [PROGRESS_OVERVIEW]}
+- {q: "teach me something about tamriel", expect: [DISCOVERY]}
+- {q: "tell me a cool fact abot the elderscrolls", expect: [DISCOVERY], forbid: [CHITCHAT], typo: true}
+
+# --- places -------------------------------------------------------------------------------------------------
+- {q: "have I visited riften", expect: [LOCATION], entity: "Riften"}
+- {q: "what did I do in windhelm", expect: [LOCATION], entity: "Windhelm"}
+- {q: "is there anything left to do in solitude", expect: [LOCATION], entity: "Solitude"}
+- {q: "have I cleared bleak falls barrow yet", expect: [LOCATION], entity: "Bleak Falls"}
+
+# --- surroundings (in game) ---------------------------------------------------------------------------------
+- {q: "where am I right now", expect: [SURROUNDINGS], forbid: [PROGRESS_OVERVIEW, NEXT_STEP]}
+- {q: "what is this place", expect: [SURROUNDINGS]}
+- {q: "who's around me", expect: [SURROUNDINGS]}
+- {q: "what time is it in game", expect: [SURROUNDINGS]}
+- {q: "is it night right now", expect: [SURROUNDINGS]}
+
+# --- stats --------------------------------------------------------------------------------------------------
+- {q: "how many dragon souls have I absorbed", expect: [STATS]}
+- {q: "how many locations have I discovered", expect: [STATS]}
+- {q: "what's my total play time", expect: [STATS]}
+- {q: "number of dungeons cleared", expect: [STATS]}
+- {q: "how much bounty do I have", expect: [STATS]}
+
+# --- meta / small talk --------------------------------------------------------------------------------------
+- {q: "what kind of questions can you answer", expect: [META_HELP]}
+- {q: "how do I use you", expect: [META_HELP]}
+- {q: "hey there", expect: [CHITCHAT], forbid: [PROGRESS_OVERVIEW]}
+- {q: "thank you friend", expect: [CHITCHAT]}
+- {q: "what's your name", expect: [CHITCHAT]}

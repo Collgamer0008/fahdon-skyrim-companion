@@ -1,0 +1,13 @@
+# Fine-tuning (train_qlora.py). Needs an NVIDIA GPU with CUDA; 6 GB is enough for Qwen3-4B QLoRA.
+# Install the CUDA build of PyTorch first, e.g.:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+unsloth>=2025.5.1
+trl>=0.18
+peft>=0.15
+bitsandbytes>=0.45
+datasets>=3.5
+transformers>=4.51       # Qwen3 support
+accelerate>=1.6
+pyyaml
+
+# Dataset building and evaluation only need the app's own requirements (httpx, keyring, pyyaml, numpy).

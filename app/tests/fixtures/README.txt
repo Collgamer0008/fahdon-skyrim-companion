@@ -1,0 +1,1 @@
+﻿golden_level31.ess: frozen copy of the author's save (Zjokovik, level 31, Bloodskal Barrow, 2026-11-10) used by tests/test_real_saves.py. The game overwrites quicksave/autosave slots, so tests must not point at the live Saves folder. Personal data: do not commit or ship.

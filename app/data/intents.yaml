@@ -1,0 +1,103 @@
+# Router exemplars (our own data). Embedding kNN over these + rules decides what a question needs.
+PROGRESS_OVERVIEW:
+  - where was i in the story
+  - what was i doing before i stopped playing
+  - give me a recap of my game
+  - i haven't played in a long time, catch me up
+  - summarize my playthrough so far
+  - what have i done so far
+  - previously in skyrim
+  - remind me what's going on in my game
+  - where am i in the main quest
+  - how far am i in the story
+  - what quests am i doing right now
+  - what was i up to last time
+QUEST_DETAIL:
+  - what happened in this quest
+  - what did i do in the companions questline
+  - tell me about my progress in the thieves guild
+  - how far am i in the dark brotherhood quests
+  - what's the story of the quest diplomatic immunity so far
+  - did i finish the civil war
+  - what did i do for the college of winterhold
+  - remind me what happened in dragon rising
+  - which daedric quests have i completed
+  - have i completed the dawnguard questline
+  - what side quests did i finish
+NEXT_STEP:
+  - what should i do next
+  - where do i go now
+  - what's my next objective
+  - how do i continue the main quest
+  - i'm stuck, what do i do now
+  - who do i need to talk to next
+  - what is my current objective
+  - give me a hint for my current quest
+  - where should i go to continue the story
+  - what's the next step in this quest
+NPC:
+  - who is lydia
+  - what's my history with this person
+  - have i met delphine before
+  - who is this character
+  - what do i know about esbern
+  - is serana my follower
+  - who is paarthurnax to me
+  - what did i do with brynjolf
+  - tell me about ulfric stormcloak
+  - who was that old man in the tavern
+LORE:
+  - what happened to the dwemer
+  - who are the thalmor
+  - tell me the lore of the dragons
+  - what is the story behind this place
+  - who is alduin
+  - explain the history of skyrim
+  - what are the daedric princes
+  - what is sovngarde
+  - who was ysgramor
+  - why are the falmer blind
+  - what is an elder scroll
+  - tell me about the great war
+  - what is the lore behind this item
+LOCATION:
+  - have i been to bleak falls barrow
+  - what quests are in whiterun
+  - have i cleared this dungeon
+  - what is this place
+  - what did i do in markarth
+  - where is the temple of miraak
+  - what happened in solitude
+STATS:
+  - how many dragons have i killed
+  - how many quests have i completed
+  - how much gold have i found
+  - how many people have i killed
+  - what are my stats
+  - how many days have i played
+  - how many shouts do i know
+  - how many books have i read
+  - what's my bounty
+  - how long have i been playing
+META_HELP:
+  - what can you do
+  - how does this work
+  - what can i ask you
+  - help
+CHITCHAT:
+  - hello
+  - thanks
+  - you're awesome
+  - good morning
+  - who are you
+HISTORY:
+  - what did i do last session
+  - what did i do the last time i played
+  - when did i finish the forsworn conspiracy
+  - what happened between my last two saves
+  - what have i done recently
+  - show me the timeline of my journey
+  - when did i join the bards college
+  - what did i do in december
+  - how did my journey go over time
+  - what was the last thing i accomplished

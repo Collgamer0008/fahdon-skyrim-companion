@@ -1,0 +1,2 @@
+# LOCATION - "have I been to X?", "what happened in X?", "what is this place?".
+Say what the player has done at or around this place, from the facts (the quests that involve it and how they stand). Then add what the lore says about the place, with its source. If no started quest involves it, say so; that doesn't prove they never visited.

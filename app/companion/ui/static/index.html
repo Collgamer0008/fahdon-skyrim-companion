@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fahdon</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ============ SETUP (first run) ============ -->
+<section id="setup" class="screen hidden">
+  <div class="tome">
+    <h1 class="title">Fahdon</h1>
+    <p class="subtitle">"Friend," in the tongue of dragons</p>
+    <div class="rule"></div>
+    <div id="setup-game" class="setup-row"></div>
+    <div class="setup-row">
+      <h3>Groq API key</h3>
+      <p>Fahdon thinks with a free cloud model from Groq. Create a key at
+        <span class="link" data-href="https://console.groq.com/keys">console.groq.com/keys</span> and paste it here.
+        It is stored in Windows Credential Manager, never in a file.</p>
+      <div class="inline">
+        <input id="key-input" type="password" placeholder="gsk_…" autocomplete="off" spellcheck="false">
+        <button id="key-save" class="btn">Save key</button>
+      </div>
+      <p id="key-msg" class="msg"></p>
+      <p class="fine">Privacy: to answer a question, Fahdon sends Groq the question and a short set of facts and
+        passages chosen for it. In voice mode (hold V in game) the recording of your question is sent to Groq to be
+        turned into text. Your save files never leave your PC.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SAVE PICKER ============ -->
+<section id="saves" class="screen hidden">
+  <header class="bar">
+    <h1 class="title small">Fahdon</h1>
+    <span class="bar-hint">Choose the journey to remember</span>
+    <span class="spacer"></span>
+    <button id="saves-back" class="btn ghost hidden">Back</button>
+  </header>
+  <div id="save-list" class="save-list"></div>
+</section>
+
+<!-- ============ LOADING ============ -->
+<section id="loading" class="screen hidden">
+  <div class="loading-box">
+    <div class="sigil"></div>
+    <h2>Unrolling the scroll…</h2>
+    <p id="load-msg"></p>
+    <p id="load-err" class="msg error"></p>
+    <button id="load-retry" class="btn hidden">Choose another save</button>
+  </div>
+</section>
+
+<!-- ============ MAIN ============ -->
+<section id="main" class="screen hidden">
+  <header class="bar">
+    <h1 class="title small">Fahdon</h1>
+    <div id="who" class="who"></div>
+    <span class="spacer"></span>
+    <span id="game" class="game hidden"></span>
+    <label class="spoiler">Spoilers
+      <select id="spoiler">
+        <option value="0">None</option><option value="1">Hints</option>
+        <option value="2">Directions</option><option value="3">Full</option>
+      </select>
+    </label>
+    <button id="change-save" class="btn ghost">Change save</button>
+  </header>
+
+  <div class="layout">
+    <aside class="side">
+      <h3 class="side-title">The Story So Far</h3>
+      <div id="storylines"></div>
+      <h3 class="side-title">Deeds</h3>
+      <div id="deeds" class="deeds"></div>
+      <p id="credits" class="credits"></p>
+    </aside>
+
+    <main class="content">
+      <nav class="tabs">
+        <button class="tab active" data-tab="chat">Talk</button>
+        <button class="tab" data-tab="recap">Previously…</button>
+        <button class="tab" data-tab="journal">Journal</button>
+      </nav>
+
+      <div id="tab-chat" class="tabpane">
+        <div id="log" class="log"></div>
+        <div id="suggest" class="suggest"></div>
+        <form id="ask-form" class="ask">
+          <input id="ask-input" placeholder="Ask Fahdon about your journey or the world…" autocomplete="off">
+          <button class="btn" id="ask-btn">Ask</button>
+        </form>
+      </div>
+
+      <div id="tab-recap" class="tabpane hidden">
+        <div class="parchment">
+          <div id="recap-text" class="recap"></div>
+          <div class="parchment-foot"><button id="recap-new" class="btn small">Write it anew</button></div>
+        </div>
+      </div>
+
+      <div id="tab-journal" class="tabpane hidden">
+        <div id="journal" class="parchment journal"></div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

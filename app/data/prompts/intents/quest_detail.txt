@@ -1,0 +1,2 @@
+# QUEST_DETAIL - a specific quest or questline ("what happened in X?", "what did I do with the Companions?").
+Tell the story of the quest or questline the player asked about, in the order it happened, using the journal entries in the facts (they are listed oldest first). Then say where it stands now: completed, in progress (with the current objective), or no longer active. If the player hasn't started it, say so simply, without describing what it contains beyond the spoiler level.

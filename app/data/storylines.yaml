@@ -1,0 +1,50 @@
+# Curated quest-line order by EditorID. Our own data: IDs and short labels only, no game text.
+# `optional: true` steps don't count against "step X of Y" if skipped.
+main_quest:
+  title: Main Quest
+  plugin: Skyrim.esm
+  steps:
+    - MQ101
+    - MQ102
+    - MQ103
+    - MQ104
+    - MQ105
+    - MQ105Ustengrav
+    - MQ106
+    - MQ201
+    - MQ202
+    - MQ203
+    - MQ204
+    - MQ205
+    - MQ206
+    - MQ301
+    - {id: MQ302, optional: true}
+    - {id: MQPaarthurnax, optional: true}
+    - MQ303
+    - MQ304
+    - MQ305
+
+dawnguard:
+  title: Dawnguard
+  plugin: Dawnguard.esm
+  steps:
+    - DLC1VQ01
+    - DLC1VQ02
+    - {id: DLC1VQ03Hunter, branch: dawnguard}
+    - {id: DLC1VQ03Vampire, branch: vampire}
+    - DLC1VQ04
+    - DLC1VQ05
+    - DLC1VQ06
+    - DLC1VQ07
+    - DLC1VQ08
+
+dragonborn:
+  title: Dragonborn
+  plugin: Dragonborn.esm
+  steps:
+    - DLC2MQ01
+    - DLC2MQ02
+    - DLC2MQ03
+    - DLC2MQ04
+    - DLC2MQ05
+    - DLC2MQ06

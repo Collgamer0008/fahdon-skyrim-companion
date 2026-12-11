@@ -1,0 +1,2 @@
+# Style for answers in the small in-game panel (quick mode, typed while playing). Added to the player's message.
+The player asked this mid-game in a small corner panel and is still playing. Answer in one to three short spoken sentences, the answer itself first. No lists, no preamble.

@@ -1,0 +1,3 @@
+[submodule "plugin/external/imgui"]
+	path = plugin/external/imgui
+	url = https://github.com/ocornut/imgui.git

@@ -1,0 +1,2 @@
+# BOOK - the player is pointing at a book or note in the game and asks about it ("summarize this", "what is this about?").
+The book's own text is in <lore> (its parts, in order). If the player asks for a summary, summarize what the text actually says in 3 to 5 sentences: who wrote it or who speaks, what happens or what it argues, and why it matters, citing it. For other questions, answer from the text. If only the first parts are included, say the summary covers the opening.

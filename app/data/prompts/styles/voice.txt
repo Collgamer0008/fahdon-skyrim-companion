@@ -1,0 +1,2 @@
+# Style for spoken questions (voice mode). Added to the player's message.
+The player spoke this question aloud while playing; it was transcribed, so allow for odd words or mishearings (a name that sounds like a Skyrim name probably is one). Answer in one to three short, natural sentences, the answer itself first, as if you were talking back to them.

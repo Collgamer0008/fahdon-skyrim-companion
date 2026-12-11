@@ -1,0 +1,58 @@
+# Retrieval eval set v1.1 (Phase 0, spike S6).
+# v1.1 label fixes after manual review of misses: loading screens / dialogue that directly answer
+# the question were wrongly unlabeled (Daedric Princes, Hermaeus Mora, Dark Elves in Windhelm).
+# A retrieved chunk counts as relevant if ANY matcher hits:
+#   titles:   case-insensitive substring of the source title (books/notes)
+#   speakers: exact dialogue speaker name
+#   text:     case-insensitive substring of the chunk text (use sparingly, for specific phrases)
+# `style`: name = query contains the key name; para = paraphrase without the key name; dlg = answer mainly in dialogue
+- {q: "What happened to the Dwemer?", style: name, titles: ["Dwarves, v", "Dwemer History", "Dwemer Inquiries", "Ruins of Kemel-Ze", "Battle of Red Mountain", "Nerevar at Red Mountain"]}
+- {q: "Where did the dwarves of Tamriel disappear to?", style: para, titles: ["Dwarves, v", "Dwemer History", "Dwemer Inquiries", "Ruins of Kemel-Ze", "Battle of Red Mountain"]}
+- {q: "Who were the Falmer before they went blind?", style: name, titles: ["The Falmer: A Study", "Night of Tears", "Fall of the Snow Prince"], text: ["Snow Elves"]}
+- {q: "Why are the elves living underground blind?", style: para, titles: ["The Falmer: A Study", "Night of Tears", "Fall of the Snow Prince"], text: ["Snow Elves"]}
+- {q: "Who is Alduin?", style: name, titles: ["Alduin is Real", "The Alduin/Akatosh Dichotomy", "The Book of the Dragonborn"], speakers: ["Paarthurnax", "Esbern", "Arngeir"]}
+- {q: "Is the World-Eater the same being as Akatosh?", style: para, titles: ["The Alduin/Akatosh Dichotomy", "Alduin is Real"]}
+- {q: "What is an Elder Scroll?", style: name, titles: ["Effects of the Elder Scrolls", "Ruminations on the Elder Scrolls"], speakers: ["Dexion Evicus", "Urag gro-Shub", "Septimus Signus"]}
+- {q: "What happens to people who read the scrolls of prophecy?", style: para, titles: ["Effects of the Elder Scrolls", "Ruminations on the Elder Scrolls"], speakers: ["Dexion Evicus"]}
+- {q: "Tell me about the Great War between the Empire and the Aldmeri Dominion", style: name, titles: ["The Great War"]}
+- {q: "What is the Dragon Break?", style: name, titles: ["The Dragon Break", "Where were you when the Dragon Broke"]}
+- {q: "Why is the worship of Talos banned?", style: name, titles: ["The Talos Mistake", "The Great War"], text: ["White-Gold Concordat"]}
+- {q: "Who are the Thalmor and what do they want?", style: name, titles: ["Flight from the Thalmor", "The Talos Mistake", "Thalmor Dossier", "The Great War", "Rising Threat"]}
+- {q: "Who was Ysgramor?", style: name, titles: ["Songs of the Return", "Before the Ages of Man"], text: ["Ysgramor"]}
+- {q: "How did the Nords first come to Skyrim from Atmora?", style: para, titles: ["Songs of the Return", "Before the Ages of Man", "Nords of Skyrim"]}
+- {q: "What is the Heart of Lorkhan?", style: name, titles: ["The Lunar Lorkhan", "Five Songs of King Wulfharth", "Battle of Red Mountain", "The Monomyth", "Nerevar at Red Mountain"]}
+- {q: "How was the world created according to the myths?", style: para, titles: ["The Monomyth", "Shezarr and the Divines", "A Children's Anuad", "The Lunar Lorkhan"]}
+- {q: "Who is Shor?", style: name, titles: ["Shezarr and the Divines", "The Monomyth", "Sovngarde: A Reexamination", "Five Songs of King Wulfharth"], text: ["Shor"]}
+- {q: "What is Sovngarde?", style: name, titles: ["Sovngarde: A Reexamination", "A Dream of Sovngarde"], text: ["Sovngarde"]}
+- {q: "Where do Nord warriors go when they die?", style: para, titles: ["Sovngarde: A Reexamination", "A Dream of Sovngarde"]}
+- {q: "What are the Daedric Princes?", style: name, text: ["daedric prince"], titles: ["The Book of Daedra", "Varieties of Daedra", "Spirit of the Daedra", "On Oblivion", "Aedra and Daedra"]}
+- {q: "What is the difference between Aedra and Daedra?", style: name, titles: ["Aedra and Daedra", "Spirit of the Daedra", "Varieties of Daedra", "On Oblivion"]}
+- {q: "Tell me about Sheogorath, the Mad God", style: name, titles: ["Myths of Sheogorath", "The Blessings of Sheogorath", "The Book of Daedra"], speakers: ["Sheogorath"]}
+- {q: "Who is Hermaeus Mora?", style: name, titles: ["On Apocrypha", "The Book of Daedra", "Black Book"], speakers: ["Hermaeus Mora", "Storn Crag-Strider"], text: ["Hermaeus Mora is the daedric prince"]}
+- {q: "What is Apocrypha?", style: name, titles: ["On Apocrypha", "Black Book"], speakers: ["Hermaeus Mora"]}
+- {q: "Who is Miraak?", style: dlg, speakers: ["Miraak", "Hermaeus Mora", "Frea", "Storn Crag-Strider", "Neloth", "Tharstan"], titles: ["Cultists' Orders", "Black Book"]}
+- {q: "Who was the first Dragonborn?", style: dlg, speakers: ["Miraak", "Hermaeus Mora", "Storn Crag-Strider", "Frea"], text: ["first Dragonborn"]}
+- {q: "What is the Dragonborn?", style: name, titles: ["The Book of the Dragonborn"], speakers: ["Arngeir", "Esbern", "Paarthurnax", "Delphine"]}
+- {q: "Why does Paarthurnax help the Greybeards?", style: dlg, speakers: ["Paarthurnax", "Arngeir", "Esbern", "Delphine"]}
+- {q: "How do you defeat Alduin?", style: dlg, speakers: ["Paarthurnax", "Esbern", "Arngeir"], titles: ["The Book of the Dragonborn"]}
+- {q: "What is a dragon shout and how do the Greybeards use the Voice?", style: name, titles: ["Dragon Language: Myth no More", "The Book of the Dragonborn"], speakers: ["Arngeir", "Paarthurnax", "Borri", "Einarth", "Wulfgar"]}
+- {q: "What is the dragon language?", style: name, titles: ["Dragon Language: Myth no More"], speakers: ["Paarthurnax", "Arngeir", "Esbern"]}
+- {q: "Who are the Blades?", style: name, titles: ["The Rise and Fall of the Blades", "Annals of the Dragonguard", "Thalmor Dossier: Delphine", "Thalmor Dossier: Esbern"], speakers: ["Delphine", "Esbern"]}
+- {q: "What happened during the Oblivion Crisis?", style: name, titles: ["The Oblivion Crisis", "The Amulet of Kings"], text: ["Oblivion Crisis"]}
+- {q: "What is the Amulet of Kings?", style: name, titles: ["The Amulet of Kings", "The Oblivion Crisis"]}
+- {q: "Who is the Night Mother?", style: name, titles: ["The Night Mother's Truth", "Sacred Witness", "Sithis"], text: ["Night Mother"]}
+- {q: "Who is Sithis?", style: name, titles: ["Sithis", "The Night Mother's Truth"], text: ["Sithis"]}
+- {q: "What is a werewolf and where does lycanthropy come from?", style: name, titles: ["Lycanthropic Legends of Skyrim", "The Totems of Hircine"], speakers: ["Aela the Huntress", "Kodlak Whitemane", "Farkas", "Vilkas", "Skjor"]}
+- {q: "Who is Hircine?", style: name, titles: ["The Totems of Hircine", "Lycanthropic Legends of Skyrim", "The Book of Daedra"], speakers: ["Hircine"]}
+- {q: "How are vampires made, and how can vampirism be cured?", style: name, titles: ["Vampire Naturalist's Journal", "Vampires of Skyrim"], speakers: ["Falion"], text: ["Vampirism"]}
+- {q: "Who were the Forsworn and why do they fight?", style: name, titles: ["The \"Madmen\" of the Reach", "The Bear of Markarth"], speakers: ["Madanach", "Eltrys"]}
+- {q: "Who killed High King Torygg and why?", style: name, titles: ["Thalmor Dossier: Ulfric Stormcloak"], speakers: ["Ulfric Stormcloak", "Elisif the Fair", "Galmar Stone-Fist", "Falk Firebeard", "General Tullius"], text: ["Torygg"]}
+- {q: "Who was the Wolf Queen of Solitude?", style: name, titles: ["The Wolf Queen", "Biography of the Wolf Queen"]}
+- {q: "What is Numidium and the Brass God?", style: name, titles: ["The Arcturian Heresy"], text: ["Numidium"]}
+- {q: "How did Tiber Septim come to power?", style: name, titles: ["The Arcturian Heresy", "Brief History of the Empire", "Remanada"]}
+- {q: "What happened to Morrowind during the Red Year?", style: name, titles: ["The Red Year", "Short History of Morrowind", "Dunmer of Skyrim"]}
+- {q: "Why did so many Dark Elves move to Windhelm?", style: para, titles: ["Scourge of the Gray Quarter", "Dunmer of Skyrim", "The Red Year", "Short History of Morrowind"], speakers: ["Brunwulf Free-Winter", "Suvaris Atheron", "Viola Giordano"]}
+- {q: "Who is Azura and what is her star?", style: name, titles: ["Azura and the Box", "Invocation of Azura", "The Book of Daedra"], speakers: ["Aranea Ienith", "Azura", "Nelacar"]}
+- {q: "What is a black soul gem used for?", style: name, titles: ["Souls, Black and White"]}
+- {q: "Who are the Skaal and what do they believe?", style: name, speakers: ["Storn Crag-Strider", "Frea", "Fanari Strong-Voice", "Baldor Iron-Shaper"], text: ["All-Maker"]}
+- {q: "What is the history of Raven Rock?", style: name, titles: ["History of Raven Rock"]}

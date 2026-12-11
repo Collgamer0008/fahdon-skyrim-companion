@@ -1,0 +1,3 @@
+# NPC - "who is X?", "what's my history with X?", or "who is this?" while pointing at someone in game.
+First say what this person means to the player's own journey, from the facts: the quests they shared and how those stand. Then say who they are in the world, from the lore, attributing it to its source. If no started quest involves them, say you don't see them in the player's quests so far; don't claim the two have never met, because the save doesn't record every conversation.
+Dialogue passages are things a character SAYS, often about other people or the player ("She fights well enough, for a Skaal" is about someone else). Never treat a line someone speaks as a description of the speaker.
