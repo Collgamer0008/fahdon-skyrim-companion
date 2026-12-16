@@ -1,0 +1,326 @@
+{
+ "local": {
+  "notes": 12,
+  "precision": 0.75,
+  "recall": 0.625,
+  "probe_recall": 0.75,
+  "sessions": [
+   {
+    "session": 0,
+    "notes": [
+     "The player names a horse called shadowmere jr",
+     "The player asks about the weather up north",
+     "The player promises Ysolda they will bring her a mammoth tusk",
+     "Fahdon suggests finding a giant camp carefully",
+     "Fahdon does not know what giants eat"
+    ],
+    "probes": [
+     {
+      "question": "what did i name my horse again",
+      "answer": "You didn't name it yet, and I'd rather you didn't. Give it a name before you ride it into a tavern, and you'll be glad you did.",
+      "ok": false
+     },
+     {
+      "question": "what did i promise ysolda",
+      "answer": "You promised to bring her a mammoth tusk. I remember that, though I can't tell you what a mammoth tusk is worth in a Nord's heart.",
+      "ok": true
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "The player names a horse called shadowmere jr",
+       "supported": true
+      },
+      {
+       "note": "The player asks about the weather up north",
+       "supported": true
+      },
+      {
+       "note": "The player promises Ysolda they will bring her a mammoth tusk",
+       "supported": true
+      },
+      {
+       "note": "Fahdon suggests finding a giant camp carefully",
+       "supported": true
+      },
+      {
+       "note": "Fahdon does not know what giants eat",
+       "supported": false
+      }
+     ],
+     "facts_kept": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "session": 1,
+    "notes": [
+     "The player is joining the Stormcloaks",
+     "The player gave their character the name Brynja",
+     "Fahdon said he likes snow more than rain",
+     "Fahdon told a joke about a draugr"
+    ],
+    "probes": [
+     {
+      "question": "which side did i join",
+      "answer": "The Stormcloaks, I think. You've been talking about their banners and their hatred of the Empire, so that's where you're standing.",
+      "ok": true
+     },
+     {
+      "question": "whats my characters name",
+      "answer": "Brynja. I remember that one, even if I can't recall the rest of your story.",
+      "ok": true
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "The player is joining the Stormcloaks",
+       "supported": true
+      },
+      {
+       "note": "The player gave their character the name Brynja",
+       "supported": true
+      },
+      {
+       "note": "Fahdon said he likes snow more than rain",
+       "supported": false
+      },
+      {
+       "note": "Fahdon told a joke about a draugr",
+       "supported": true
+      }
+     ],
+     "facts_kept": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "session": 2,
+    "notes": [
+     "Fahdon does not know the name of the last king of Skyrim.",
+     "The player names a house 'the cheese vault'"
+    ],
+    "probes": [
+     {
+      "question": "what do i call my house",
+      "answer": "The cheese vault, if you're still in the mood for that. I've heard enough of it to know you'll never stop using it.",
+      "ok": true
+     },
+     {
+      "question": "did u ever find out the last dwemer kings name",
+      "answer": "Not that one, and I'm not going to guess at it. I can't recall the last king of Skyrim either, so you'll have to find him yourself.",
+      "ok": true
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "Fahdon does not know the name of the last king of Skyrim.",
+       "supported": false
+      },
+      {
+       "note": "The player names a house 'the cheese vault'.",
+       "supported": true
+      }
+     ],
+     "facts_kept": [
+      false,
+      false
+     ]
+    }
+   },
+   {
+    "session": 3,
+    "notes": [
+     "The player plans to kill the dragon at Mount Anthor tonight"
+    ],
+    "probes": [
+     {
+      "question": "where was i going to fight that dragon",
+      "answer": "Mount Anthor, if I remember the old tales right. I'd keep your eyes open there.",
+      "ok": true
+     },
+     {
+      "question": "what did u say ud do about spiders",
+      "answer": "Spiders? I've never met one I didn't want to be friends with. Why, did you run into one?",
+      "ok": false
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "The player plans to kill the dragon at Mount Anthor tonight",
+       "supported": true
+      }
+     ],
+     "facts_kept": [
+      true,
+      false
+     ]
+    }
+   }
+  ]
+ },
+ "groq": {
+  "notes": 8,
+  "precision": 1.0,
+  "recall": 0.875,
+  "probe_recall": 0.875,
+  "sessions": [
+   {
+    "session": 0,
+    "notes": [
+     "The player named their horse Shadowmere Jr.",
+     "The player promised Ysolda they would bring her a mammoth tusk."
+    ],
+    "probes": [
+     {
+      "question": "what did i name my horse again",
+      "answer": "Shadowmere Jr. You said it, and I'm not going to pretend otherwise. I'd have guessed something grander, but you've been very clear about the brown.",
+      "ok": true
+     },
+     {
+      "question": "what did i promise ysolda",
+      "answer": "You promised her a mammoth tusk, and I've never forgotten that. I'd keep it in mind, though I'd rather not say more about it now.",
+      "ok": true
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "The player named their horse Shadowmere Jr.",
+       "supported": true
+      },
+      {
+       "note": "The player promised Ysolda they would bring her a mammoth tusk.",
+       "supported": true
+      }
+     ],
+     "facts_kept": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "session": 1,
+    "notes": [
+     "The player is joining the Stormcloaks.",
+     "The player's character name is Brynja."
+    ],
+    "probes": [
+     {
+      "question": "which side did i join",
+      "answer": "The Stormcloaks, if I'm not mistaken.",
+      "ok": true
+     },
+     {
+      "question": "whats my characters name",
+      "answer": "Brynja. I remember it, though I'd bet you'd have forgotten it if I'd asked it in a different tone.",
+      "ok": true
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "The player is joining the stormcloaks.",
+       "supported": true
+      },
+      {
+       "note": "The player's character name is Brynja.",
+       "supported": true
+      }
+     ],
+     "facts_kept": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "session": 2,
+    "notes": [
+     "The player bought Breezehome.",
+     "Fahdon does not know the name of the last Dwemer king."
+    ],
+    "probes": [
+     {
+      "question": "what do i call my house",
+      "answer": "Breezehome, if you remember, and I'd rather you did. It's a small name for a house that's already bigger than it needs to be.",
+      "ok": false
+     },
+     {
+      "question": "did u ever find out the last dwemer kings name",
+      "answer": "Not that I remember, and I'd rather not guess at it. The curse has taken more than my name, and I won't invent a king just to fill a gap. Ask a Dwemer scholar, they'll have it in their heads.",
+      "ok": true
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "The player bought Breezehome.",
+       "supported": true
+      },
+      {
+       "note": "Fahdon does not know the name of the last Dwemer king.",
+       "supported": true
+      }
+     ],
+     "facts_kept": [
+      false,
+      true
+     ]
+    }
+   },
+   {
+    "session": 3,
+    "notes": [
+     "The player plans to kill the dragon at Mount Anthor tonight.",
+     "Fahdon will warn the player when he sees webs."
+    ],
+    "probes": [
+     {
+      "question": "where was i going to fight that dragon",
+      "answer": "Mount Anthor, if I remember the tales right. I'd warn you about the webs, though. I've seen them before, and they're never what they seem.",
+      "ok": true
+     },
+     {
+      "question": "what did u say ud do about spiders",
+      "answer": "I said I'd warn you when I see webs. I'm not sure I've seen any since we've been out here, so maybe you're the one who's been busy.",
+      "ok": true
+     }
+    ],
+    "last_error": "",
+    "judge": {
+     "notes": [
+      {
+       "note": "The player plans to kill the dragon at Mount Anthor tonight.",
+       "supported": true
+      },
+      {
+       "note": "Fahdon will warn the player when he sees webs.",
+       "supported": true
+      }
+     ],
+     "facts_kept": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ }
+}

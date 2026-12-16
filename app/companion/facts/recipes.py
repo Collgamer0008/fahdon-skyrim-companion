@@ -119,15 +119,17 @@ class EvidenceBuilder:
         if sc.get("in_combat"):
             bits.append("the player is IN COMBAT")
         ev.add("Live from the game right now: " + "; ".join(bits) + ".", "the game, right now")
+        from companion.prompting.fahdon import scene_lines   # same wording the fine-tuned model was trained on
+        lines = scene_lines(sc)
+        goal = [x for x in lines if x.startswith("Your friend's current goal")]
+        if goal:                                               # "where now" needs it even without a place word
+            ev.add(goal[0].replace("Your friend's", "The player's"), "the game, right now")
         if not detailed:
             return
-        people = []
-        for p in sc.get("nearby") or []:
-            tags = [t for t, on in (("your follower", p.get("follower")), ("hostile", p.get("hostile")),
-                                    ("dead", p.get("dead"))) if on]
-            people.append(f"{p.get('name')} (~{p.get('metres')} m" + (f", {', '.join(tags)}" if tags else "") + ")")
-        ev.add("People and creatures near the player right now: " + ("; ".join(people) if people
-               else "nobody within about 40 metres") + ".", "the game, right now")
+        for x in lines:
+            if x.startswith(("Your friend is facing", "Nearby:", "Known places nearby:")):
+                ev.add(x.replace("Your friend's", "The player's").replace("your friend's", "the player's").replace("Your friend", "The player")
+                       .replace("Nearby:", "People and creatures near the player right now:"), "the game, right now")
 
     def _started(self, qp: QuestProgress | None) -> bool:
         """The player has seen this quest (objective, journal text or completion)."""

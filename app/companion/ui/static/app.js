@@ -1,7 +1,11 @@
 // Fahdon app — vanilla JS front end for the local API.
 "use strict";
 
-const TOKEN = new URLSearchParams(location.search).get("t") || "";
+// The desktop window gets its token in the URL. A phone (over Tailscale) logs in with a password instead.
+const URL_TOKEN = new URLSearchParams(location.search).get("t") || "";
+const REMOTE = !URL_TOKEN;
+let TOKEN = URL_TOKEN || localStorage.getItem("fahdon_remote") || "";
+if (REMOTE) document.documentElement.classList.add("remote");
 const $ = (sel) => document.querySelector(sel);
 const SUGGESTIONS = [
   "I haven't played in a long time. Where was I?",
@@ -23,6 +27,7 @@ async function api(path, body) {
     opts.body = JSON.stringify(body);
   }
   const r = await fetch(path, opts);
+  if (r.status === 401 && REMOTE) { showLogin(); throw new Error("Please log in."); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.detail || data.error || `HTTP ${r.status}`);
   return data;
@@ -34,6 +39,7 @@ async function stream(path, body, onDelta) {
     headers: { "X-Fahdon-Token": TOKEN, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (r.status === 401 && REMOTE) { showLogin(); throw new Error("Please log in."); }
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
     throw new Error(data.detail || `HTTP ${r.status}`);
@@ -92,8 +98,74 @@ function openLink(url) {
   else window.open(url, "_blank");
 }
 
+// ---------- login (remote devices) ----------
+function showLogin() {
+  localStorage.removeItem("fahdon_remote");
+  TOKEN = "";
+  show("login");
+  $("#login-pw").focus();
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("#login-msg");
+  msg.classList.remove("error");
+  msg.textContent = "Checking…";
+  const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: $("#login-pw").value }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { msg.classList.add("error"); msg.textContent = data.error || `HTTP ${r.status}`; return; }
+  TOKEN = data.token;
+  localStorage.setItem("fahdon_remote", TOKEN);
+  $("#login-pw").value = "";
+  msg.textContent = "";
+  boot();
+});
+
+// ---------- phone access panel (desktop) ----------
+async function refreshRemote() {
+  const st = await api("/api/remote/status");
+  const el = $("#remote-state");
+  if (!st.tailscale_ip) {
+    el.innerHTML = `<span class="msg error">Tailscale isn't connected on this PC yet. Install it from
+      <span class="link" data-href="https://tailscale.com/download">tailscale.com/download</span> and sign in.</span>`;
+  } else if (st.running) {
+    el.innerHTML = `<span class="ok">On.</span> On your phone (with Tailscale on), open
+      <b class="copy">${esc(st.url)}</b> and enter your password.`;
+  } else if (st.enabled) {
+    el.innerHTML = `<span class="msg error">Not running: ${esc(st.error || "unknown error")}</span>`;
+  } else {
+    el.innerHTML = `Off. Set a password to turn it on. Your phone will use <b>${esc(st.url)}</b>.`;
+  }
+  $("#remote-off").classList.toggle("hidden", !st.enabled);
+  for (const l of el.querySelectorAll(".link")) l.addEventListener("click", () => openLink(l.dataset.href));
+}
+$("#phone").addEventListener("click", async () => {
+  $("#remote-panel").classList.remove("hidden");
+  $("#remote-msg").textContent = "";
+  refreshRemote().catch((e) => { $("#remote-msg").textContent = e.message; });
+});
+$("#remote-close").addEventListener("click", () => $("#remote-panel").classList.add("hidden"));
+$("#remote-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("#remote-msg");
+  msg.classList.remove("error");
+  try {
+    await api("/api/remote/password", { password: $("#remote-pw").value });
+    $("#remote-pw").value = "";
+    msg.textContent = "Password set. Any device logged in before has to log in again.";
+  } catch (err) { msg.classList.add("error"); msg.textContent = err.message; }
+  refreshRemote().catch(() => {});
+});
+$("#remote-off").addEventListener("click", async () => {
+  if (!confirm("Turn off phone access? Every device gets logged out.")) return;
+  await api("/api/remote/disable", {});
+  refreshRemote().catch(() => {});
+});
+
 // ---------- boot ----------
 async function boot() {
+  if (REMOTE && !TOKEN) return showLogin();
   const st = await api("/api/status");
   state.status = st;
   if (!st.setup.game_found || !st.setup.key_present) return showSetup(st);
@@ -237,6 +309,16 @@ $("#spoiler").addEventListener("change", async (e) => {
   state.status.spoiler = Number(e.target.value);
   state.recapLoaded = false;
   if (!$("#tab-recap").classList.contains("hidden")) loadRecap(false);
+});
+
+$("#forget").addEventListener("click", async () => {
+  if (!confirm("Make Fahdon forget everything you've talked about with this character? This can't be undone.")) return;
+  try {
+    await api("/api/memory/forget", {});
+    addTurn("fahdon", "(Fahdon's memory of your talks has been wiped. He starts fresh with you.)");
+  } catch (e) {
+    addTurn("fahdon", `(Couldn't wipe the memory: ${e.message})`);
+  }
 });
 
 // ---------- tabs ----------

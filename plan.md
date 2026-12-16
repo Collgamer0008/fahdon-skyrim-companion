@@ -1,8 +1,10 @@
 # Skyrim LLM Companion — Project Plan
 
-> Working title. Final name still to be decided (see Open Decisions).
-> Status: **planning / discussion. Nothing is built yet.**
-> Last updated: 2026-11-10
+> Companion name: **Fahdon**. The mod's own title is still open (see Open Decisions).
+> Status: **working, not packaged.** The app, the in-game plugin, voice, the fine-tuned local model, conversation memory
+> and phone access all work on the author's PC. Sections 1–7 are the original plan from 2026-11-10 and may differ from
+> what was built; see [`README.md`](README.md) for the current state and [`eval/reports/`](eval/reports/) for results.
+> Last updated: 2026-12-16
 
 ---
 
@@ -265,9 +267,9 @@ Known packaging risk: PyInstaller `.exe` files sometimes trigger antivirus false
 - [x] End-to-end "where am I" from a real save *(S5: `tools/where_am_i.py`, < 1 s)*
 - [x] Lore retrieval *(S6: 7,960 passages from books, notes, loading screens and dialogue (speakers resolved via GetIsID, quest-alias conditions and scene actors). 50 labeled queries in `eval/retrieval/`: **hybrid hit@8 98%, hit@3 92%, MRR 0.81, ~22 ms**. Cross-encoder reranker tested and dropped: no hit@8 gain worth ~930 ms. First-run embedding of the corpus ~3.5 min on CPU (cached afterwards; ONNX int8 should cut this))*
 - [x] Groq test: streaming, pick the default model *(S7: default answer model `qwen/qwen3.8-27b` (0.16 s first text), fallback `openai/gpt-oss-120b`; gpt-oss-20b rejected: skipped citations. Rate-limit handling still to test.)*
-- [ ] Local test: Qwen 3 4B in llama-server **while Skyrim is running** on an RTX 3060 Laptop (6 GB): measure speed on GPU vs. partial offload vs. CPU *(S8: needs the author + a 2.5 GB download)*
+- [x] Local test: Qwen 3 4B in llama-server **while Skyrim is running** on an RTX 3060 Laptop (6 GB) *(S8, 2026-12-16: fully on GPU, 8k context, q8_0 cache: model 3.3 GB + Skyrim 1.7 GB in an indoor area, no stutter, ~0.7–0.9 s per reply. Outdoor areas and CPU/partial offload not measured)*
 - [x] Python fast enough *(S9: yes, no compiled extension needed so far)*
-- [ ] Decide the project name
+- [x] Companion name: Fahdon *(mod title still open)*
 - [x] Gaps fixed (Step 1): quest alias fills decoded (reference + location aliases; 62,598 fills across 21 saves, 0 errors) and `<Alias=…>` / `<Global=…>` placeholders resolved via a 1M-record form index; Misc quests shown as loose objectives like the in-game journal. 25 golden tests in `app/tests/`. Remaining minor gap: completed quests keep no alias data, so names like "Battle for [city]" stay generic.
 - **Exit criteria:** we can print "Character X, level Y, at Z; main quest at stage N: '<journal text>'" from a real save.
 
@@ -285,7 +287,7 @@ Known packaging risk: PyInstaller `.exe` files sometimes trigger antivirus false
 - [x] Memory journal v1 *(`companion/journal/`: snapshot per save cached in `%LOCALAPPDATA%\LLMCompanion\journal.db`; lineage = latest earlier save where nothing went backwards (lifetime stats, story quests; paid bounties and repeatable Misc jobs tolerated); events from diffs; sessions split on 3 h real-time gaps. Author's 21 saves → 20-save Zjokovik timeline over 12 sessions; "Prisoner" kept separate. HISTORY intent + journal facts in answers)*
 - [x] "Previously in Skyrim…" recap *(`data/prompts/recap.txt`, cached per save + spoiler level)*
 - [x] **Skyrim-themed app window** *(`app/fahdon.py` / `Fahdon.bat`: FastAPI on 127.0.0.1 + per-launch token + Host check, pywebview/WebView2 window. Screens: first-run setup (game detection, Groq key → Credential Manager, privacy note), save picker with real save screenshots grouped by character, loading, main view with Story-So-Far sidebar, Talk (streaming, citation chips, suggestion chips), Previously… (parchment recap), Journal (sessions → saves → events), spoiler selector. Switching saves reuses the loaded world: ~0.4 s)*
-- [ ] Answer eval set (skipped for now by the author's choice)
+- [x] Answer eval set *(`eval/answers`: 39 questions, 92% pass on Groq)*
 - [x] Lore answer fixes after user report ("cool fact about elderscrools lore" got a refusal): spelling correction against the game's own ~20k-word vocabulary (`companion/nlu/speller.py`, incl. split run-together words), filler words dropped from keyword search, DISCOVERY mode for open-ended "surprise me" requests (bite-sized lore, some tied to the player's place/quests, no repeats; `data/prompts/intents/discovery.txt`), lore guidance reads typos/nicknames generously. Found + fixed a prompt-induced hallucination (forcing a link to the player's location). Tests: `tests/test_lore_quality.py`
 - [x] **UESP lore pack** *(from UESP's official weekly dump, `uespwiki-2026-11-01-current.xml`, downloaded by the author in a browser; UESP blocks automated access, so no scraping. `companion/lore/uesp.py` + `tools/build_uesp_pack.py`: Lore: namespace only, book transcripts (Bethesda's text) skipped, 4,618 articles → 12,322 sections → 16,949 passages; dates/links kept via template rendering; passages about Skyrim's own events (4E 201/202, Last Dragonborn) spoiler-tagged; max 3 UESP passages per answer; citations link to the article (CC BY-SA 2.5); credit line in the app. Lore library now 24,909 passages, 283 MB cache. "Who was the first Dragonborn?" now answered.)*
 - [x] Entity linking uses the game's Unique NPC flag instead of a name-count guess *(Miraak has 3 records and was being treated as generic)*
@@ -293,14 +295,16 @@ Known packaging risk: PyInstaller `.exe` files sometimes trigger antivirus false
 - [x] **Organized UESP export** *(`companion/lore/uesp_export.py`, `tools/export_uesp.py` → `LLM-Companion\uesp\export\`: Lore/Skyrim/Morrowind/Oblivion JSONL + 15,284 Markdown pages + 26,912 redirects + LICENSE.txt; 139 s. Each page: type, infobox, game IDs, structured quest stages (`{{Journal Entries}}`), sections. 557 Skyrim quest pages, 540 with stages tables. **Coverage of the author's quests: 97/98 started (99%), 50/50 active (100%)**, 96 by exact EditorID.)*
 - [x] **Guide pack** *(`companion/guide/pack.py`, `tools/build_guide_pack.py` → `packs\uesp_guide.jsonl.gz`, 557 quest walkthroughs. Quest → page by EditorID (title fallback); objectives aligned to walkthrough sections in quest order with a content-word score (a shared "to" no longer counts); player's current objective → current section. Spoiler gating is enforced by what the model is given: HINTS = quick step + section title only, DIRECTIONS = current section, FULL = current + next. Target quest: named quest → quest whose active objective the question echoes → quests involving a named person/place → main story. Located the current step for 17/17 of the author's active quests that show an objective. Blood on the Ice: killer not revealed at hints/directions. GUIDE intent; history cleared on spoiler change)*
 - Next ideas: LLM query rewrite when search confidence is low; UI toggle for packs; answer eval set (would have caught several of today's bugs automatically)
-- [ ] Fact builder (IDs → readable facts)
-- [ ] Lore library Tier 1 (game texts incl. mods), hybrid search
-- [ ] Context assembler + prompts + spoiler levels
-- [ ] Groq client (default) + key setup + privacy notice
-- [ ] Optional local mode installer + smart GPU/CPU placement
-- [ ] Recap generator
-- [ ] Memory journal v1 (save diffing)
-- [ ] Skyrim-themed app UI + first-run wizard + settings
+- [x] Fact builder (IDs → readable facts)
+- [x] Lore library Tier 1 (game texts incl. mods), hybrid search
+- [x] Context assembler + prompts + spoiler levels
+- [x] Groq client + key setup + privacy notice *(since 2026-12-16 the local model is used first when it is running)*
+- [~] Optional local mode *(works through `app/tools/start_local_model.ps1`; no installer or smart placement)*
+- [x] Recap generator
+- [x] Memory journal v1 (save diffing)
+- [x] Skyrim-themed app UI + first-run wizard + settings
+- [x] Conversation memory *(`companion/memory.py`: 12 exchanges word for word + checked notes, per character, `/forget`)*
+- [x] Phone access over Tailscale *(`companion/ui/remote.py`)*
 - [ ] Vortex + MO2 + manual install support
 - [ ] Logging (no keys, no personal paths in shared logs)
 - **Release criteria:** it gives correct answers to the test question set on several saves (see §10) and installs cleanly on a clean PC.
@@ -332,7 +336,7 @@ Progress:
 - [ ] Optional UESP lore pack (after license/terms check)
 - [ ] Voice input (local Whisper) and optional voice replies
 - [ ] More languages
-- [ ] Fine-tuned Skyrim Qwen model
+- [x] Fine-tuned Skyrim Qwen model *(three rounds; ft3 is in use, see `eval/reports/fahdon-v4-eval.md`)*
 - [ ] Gamepad support in the overlay
 
 ---
@@ -384,17 +388,21 @@ Progress:
 
 ## 12. Open decisions
 - [x] **Companion name: Fahdon** (mod title still open) (ideas: "Skyrim Save Recap", "Previously in Skyrim…", "Elder Scroll of Memory")
-- [ ] Tech stack for the companion app (Python proposed; alternatives C#/.NET, C++)
-- [ ] Default Groq model (decide during the Phase 0 test)
-- [ ] Overlay technology (ImGui / Scaleform / HTML-based)
+- [x] Tech stack for the companion app: Python 3.11
+- [x] Default Groq model: `qwen/qwen3.8-27b`
+- [x] Overlay technology: ImGui
 - [ ] Look-alike font choice + license
-- [ ] Our own license (MIT vs. GPL)
+- [x] Our own license: MIT
 - [ ] Whether to contact UESP about a lore pack
 - [ ] Remaining scope for v1: inventory, skills/perks, followers, houses, spouse — include in Phase 1 or later?
 
 ---
 
 ## 13. Discussion log
+- **2026-12-16:** ft3 evaluated and made the app's local model. Added the local engine, conversation memory (notes written by Groq first, after the local model proved to invent details) and phone access over Tailscale. First play-test with the model next to Skyrim: no stutter. Open: the Groq engine still has the old persona and no memory notes; notes can preserve Fahdon's own mistakes; full-story recaps are thin.
+- **2026-12-12 to 12-15:** Persona redesigned: Fahdon is a cursed Nord scholar who speaks without citation tags (`character/`). Built the fact bank, the model eval suite and three fine-tunes with Claude Haiku as the teacher.
+- **2026-12-11:** Published on GitHub under MIT, with router and answer evals.
+- **2026-11-11:** Phase 2 built ahead of packaging: overlay (F7), quick questions (G) and voice (hold V) confirmed working in game.
 - **2026-11-10:** Local Qwen mode **parked for the future** (S8 deferred). Focus is cloud mode (Groq) only for now.
 - **2026-11-10 (Phase 0 started):** S1–S5, S7, S9 done; S6 half done; S8 pending. Code in `app/companion/` (parsers, quest decoder, progress report, lore corpus) and `app/tools/` (`ess_dump.py`, `where_am_i.py`, `groq_bench.py`). Groq key stored in Windows Credential Manager ("LLMCompanion").
 - **2026-11-10 (later):** Wrote [`technical-design.md`](technical-design.md): the full engineering design (ingestion, world model, facts, router, hybrid RAG, prompting, guards, Groq/local serving, journal, SKSE plugin, IPC, eval, performance, security). Lore uses hybrid RAG; save progress uses exact structured lookups; book summaries use the full text.

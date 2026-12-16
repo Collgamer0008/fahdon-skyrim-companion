@@ -13,7 +13,7 @@ COMPANION_NAME = "Fahdon"
 FACTS_BUDGET = 7000
 LORE_BUDGET = 9000
 LORE_PASSAGE_MAX = 1800
-HISTORY_TURNS = 3
+HISTORY_TURNS = 6          # Groq path (budget ~6k tokens); the local model keeps 12 (local_prompt.py)
 HISTORY_ANSWER_MAX = 600
 
 # Which guidance file answers which intent, in priority order. At most MAX_GUIDANCE are combined.

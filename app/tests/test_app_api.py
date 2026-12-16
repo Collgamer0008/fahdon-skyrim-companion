@@ -11,6 +11,9 @@ from pathlib import Path
 import pytest
 
 os.environ.setdefault("USE_TF", "0")
+# never touch the player's real memory of talks with Fahdon
+import tempfile  # noqa: E402
+os.environ["FAHDON_MEMORY_DIR"] = tempfile.mkdtemp(prefix="fahdon-memory-test-")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from companion.llm.gateway import get_api_key  # noqa: E402

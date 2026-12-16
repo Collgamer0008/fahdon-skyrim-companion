@@ -16,3 +16,26 @@ finetune/runs/
 finetune/results/
 *.gguf
 *.safetensors
+
+# secrets: API keys live in .env (never commit)
+.env
+.env.*
+
+# Fahdon v2 fine-tuning data and suite F: built from the player's saves (personal data + game text)
+finetune/data/fahdon_v2/
+eval/suite/v1/F.jsonl
+eval/suite/v2/F.jsonl
+# eval runs: model answers, incl. suite F answers built from the player saves (private)
+eval/suite/results/
+finetune/data/fahdon_v3/
+finetune/data/fahdon_v4/
+eval/memory/tmp/
+
+# generated or intermediate files
+unsloth_compiled_cache/
+*.bak_scene
+eval/suite/*.log
+eval/closed_book/results/
+factbank/raw.jsonl
+factbank/core_v3_raw.jsonl
+finetune/data/fahdon_lore_qa/teacher_cache.jsonl

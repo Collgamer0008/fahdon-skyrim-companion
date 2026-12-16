@@ -1,0 +1,87 @@
+"""Fahdon's memory: verification of notes, compaction, pruning, persistence and forgetting (no model needed)."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from companion.memory import BATCH, NOTES_CHARS, WINDOW, Memory, verify  # noqa: E402
+
+SRC = ("lets call my horse Shadowmere Jr\nA fine name. He'll outlive us both, at that price.\n"
+       "i'm siding with the empire\nThen the Empire it is. I won't pretend I'd have chosen it.\n"
+       "i have like 40 cheese wheels lol\nForty wheels. You're a walking cellar.")
+
+
+def test_verify_accepts_grounded_notes():
+    assert verify("The player named their horse Shadowmere Jr.", SRC)
+    assert verify("The player sided with the Empire.", SRC)
+    assert verify("The player carries 40 cheese wheels.", SRC)
+
+
+def test_verify_rejects_invented_names_numbers_and_details():
+    assert not verify("The player named their horse Frost.", SRC)                  # name not in the lines
+    assert not verify("The player carries 50 cheese wheels.", SRC)                 # wrong number
+    assert not verify("The player sided with the Stormcloaks.", SRC)               # wrong side
+    assert not verify("The player fears dragons and hates mountains greatly.", SRC)  # content not in the lines
+
+
+def _fake(notes):
+    def summarize(msgs):
+        summarize.calls.append(msgs)
+        return json.dumps({"notes": notes})
+    summarize.calls = []
+    return summarize
+
+
+def test_compaction_keeps_window_and_adds_only_verified_notes(tmp_path):
+    fake = _fake([{"text": "The player named their horse Shadowmere Jr.", "kind": "name", "refs": [1]},
+                  {"text": "The player named their horse Frost.", "kind": "name", "refs": [1]}])
+    m = Memory("Hilde", fake, root=tmp_path, background=False)
+    m.record("lets call my horse Shadowmere Jr", "A fine name.")
+    for i in range(WINDOW + BATCH - 1):
+        m.record(f"question {i}", f"answer {i}")
+    assert len(fake.calls) == 1                                    # compacted once BATCH fell out of the window
+    assert m.note_texts() == ["The player named their horse Shadowmere Jr."]   # "Frost" was invented: dropped
+    assert len(m.history()) == WINDOW                               # the window is intact, word for word
+    assert "[1] Player: lets call my horse Shadowmere Jr" in fake.calls[0][1]["content"]
+
+
+def test_persists_across_sessions_and_forgets(tmp_path):
+    fake = _fake([{"text": "The player sided with the Empire.", "kind": "decision", "refs": [1]}])
+    m = Memory("Hilde", fake, root=tmp_path, background=False)
+    m.record("i'm siding with the empire", "Then the Empire it is.")
+    for i in range(WINDOW + BATCH - 1):
+        m.record(f"q{i}", f"a{i}")
+    again = Memory("Hilde", None, root=tmp_path)                   # next play session
+    assert again.note_texts() == ["The player sided with the Empire."]
+    assert again.history() == m.history()
+    again.forget()
+    assert again.note_texts() == [] and again.history() == []
+    assert Memory("Hilde", None, root=tmp_path).note_texts() == []  # gone from disk too
+    assert Memory("Other", None, root=tmp_path).note_texts() == []  # per character
+
+
+def test_failed_summary_keeps_lines_for_later(tmp_path):
+    m = Memory("Hilde", lambda msgs: "not json at all", root=tmp_path, background=False)
+    for i in range(WINDOW + BATCH):
+        m.record(f"q{i}", f"a{i}")
+    assert len(m.history()) == WINDOW + BATCH                      # nothing lost; retried after the next turn
+    assert m.note_texts() == []
+
+
+def test_prune_drops_least_important_oldest_first(tmp_path):
+    m = Memory("Hilde", None, root=tmp_path)
+    m.notes = [{"text": "The player promised to find his real name. " * 3, "kind": "promise", "at": 1}] + \
+              [{"text": f"A running joke about cheese number {i}, told at length to pass the time.", "kind": "joke",
+                "at": 2 + i} for i in range(40)]
+    m._prune()
+    assert sum(len(n["text"]) + 3 for n in m.notes) <= NOTES_CHARS
+    assert m.notes[0]["kind"] == "promise"                         # promises outlive jokes
+    assert m.notes[-1]["text"].endswith("39, told at length to pass the time.")   # newest jokes kept first
+
+
+def test_forget_command_in_session_is_recognised():
+    from companion.orchestrator.session import FORGET_COMMANDS
+    assert "/forget" in FORGET_COMMANDS

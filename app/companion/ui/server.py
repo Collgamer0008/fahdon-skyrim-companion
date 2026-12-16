@@ -23,8 +23,10 @@ from ..facts.recipes import SPOILER_NAMES
 from ..formats.ess import read_header
 from ..journal.summary import condense_session
 from ..llm.gateway import GROQ_URL, KEYRING_SERVICE, KEYRING_USER, LLMError, get_api_key
+from ..llm.local import LocalEngine
 from ..orchestrator.session import HELP_TEXT, Session
 from ..world.store import UESP_PACK
+from .remote import RemoteServer
 
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -45,6 +47,10 @@ class AppState:
     game: dict | None = None            # set when the in-game plugin says hello
     target: dict | None = None          # what the crosshair points at right now
     scene: dict | None = None           # the player's live surroundings (place, time, weather, people nearby)
+    remote: object | None = None        # RemoteServer: phone access over Tailscale (companion.ui.remote)
+
+
+_LOCAL_PROBE = LocalEngine(check_every_s=5.0)      # is Fahdon's local model (llama-server) up?
 
 
 def _ndjson(gen: Iterator[dict]) -> StreamingResponse:
@@ -81,7 +87,7 @@ def create_app(state: AppState) -> FastAPI:
         return {
             "setup": {"game_found": env is not None, "game_dir": str(env.game_dir) if env else None,
                       "saves_dir": str(env.saves_dir) if env else None, "env_error": state.env_error,
-                      "key_present": bool(get_api_key())},
+                      "key_present": bool(get_api_key()), "local_model": _LOCAL_PROBE.available()},
             "loading": {"active": state.loading, "message": state.load_message, "error": state.load_error},
             "session": _session_info(s) if s else None,
             "spoiler": state.spoiler, "spoiler_names": SPOILER_NAMES, "help": HELP_TEXT,
@@ -149,8 +155,9 @@ def create_app(state: AppState) -> FastAPI:
     def load(payload: dict):
         if not state.env:
             raise HTTPException(400, "Skyrim was not found.")
-        if not get_api_key():
-            raise HTTPException(400, "Add your Groq key first.")
+        if not get_api_key() and not _LOCAL_PROBE.available(force=True):
+            raise HTTPException(400, "Start the local model (app/tools/start_local_model.ps1) or add your Groq key "
+                                     "first.")
         if state.loading:
             return {"ok": True}
         file = payload.get("file")
@@ -190,19 +197,60 @@ def create_app(state: AppState) -> FastAPI:
                 yield {"error": "INTERNAL", "message": f"{e.__class__.__name__}: {e}"}
 
     @app.post("/api/ask")
-    def ask(payload: dict):
+    def ask(payload: dict, request: Request):
         s = _need_session()
         q = (payload.get("question") or "").strip()
         if not q:
             raise HTTPException(400, "Empty question.")
         # asked from the app window while the game is running: still aware of the live surroundings
         scene = dict(state.scene) if state.scene and state.game else None
-        return _ndjson(_stream(lambda: s.ask(q, scene=scene), s, True))
+        source = "phone" if request.headers.get("x-fahdon-remote") else "app"
+        return _ndjson(_stream(lambda: s.ask(q, scene=scene, source=source), s, True))
 
     @app.post("/api/recap")
     def recap(payload: dict):
         s = _need_session()
         return _ndjson(_stream(lambda: s.recap(refresh=bool(payload.get("new"))), s, False))
+
+    @app.get("/api/memory")
+    def memory():
+        s = _need_session()
+        return {"character": s.memory.character, "notes": s.memory.note_texts(),
+                "recent": len(s.memory.recent), "file": str(s.memory.path)}
+
+    @app.post("/api/memory/forget")
+    def memory_forget(payload: dict):
+        s = _need_session()
+        with state.lock:
+            s.forget_memory()
+        return {"ok": True}
+
+    # ---- phone access (desktop only: the remote gate blocks /api/remote/) -------------------------
+    @app.get("/api/remote/status")
+    def remote_status(request: Request):
+        if request.headers.get("x-fahdon-remote"):
+            raise HTTPException(403)
+        return state.remote.status() if state.remote else {"enabled": False}
+
+    @app.post("/api/remote/password")
+    def remote_password(payload: dict, request: Request):
+        if request.headers.get("x-fahdon-remote"):
+            raise HTTPException(403)
+        pw = str(payload.get("password") or "")
+        if len(pw) < 8:
+            raise HTTPException(400, "Use at least 8 characters.")
+        state.remote.store.set_password(pw)
+        state.remote.error = ""
+        state.remote.start()
+        return state.remote.status()
+
+    @app.post("/api/remote/disable")
+    def remote_disable(payload: dict, request: Request):
+        if request.headers.get("x-fahdon-remote"):
+            raise HTTPException(403)
+        state.remote.stop()
+        state.remote.store.disable()
+        return state.remote.status()
 
     @app.post("/api/settings")
     def settings(payload: dict):
@@ -245,7 +293,7 @@ def create_app(state: AppState) -> FastAPI:
         target = dict(state.target) if state.target else None
         scene = dict(state.scene) if state.scene else None
         style = payload.get("style") if payload.get("style") in ("chat", "quick") else "chat"
-        return _ndjson(_stream(lambda: s.ask(q, target=target, scene=scene, style=style), s, True))
+        return _ndjson(_stream(lambda: s.ask(q, target=target, scene=scene, style=style, source="game"), s, True))
 
     @app.post("/api/game/voice")
     async def game_voice(request: Request):
@@ -312,6 +360,7 @@ def create_app(state: AppState) -> FastAPI:
         return state.session
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    state.remote = RemoteServer(app, state)
 
     @app.get("/")
     def index():
@@ -410,7 +459,7 @@ def _session_info(s: Session) -> dict:
                       not sl.finished else None})
     hours, minutes = _play(h.game_date)
     stats = s.report.stats
-    return {"file": s.save_path.name, "name": h.player_name, "level": h.player_level,
+    return {"file": s.save_path.name, "engine": s.engine, "name": h.player_name, "level": h.player_level,
             "race": h.player_race.replace("Race", ""), "location": h.player_location,
             "played": f"{hours} h {minutes} min", "storylines": lines,
             "stats": {k: stats.get(k) for k in ("Quests Completed", "Dragon Souls Collected", "Shouts Learned",

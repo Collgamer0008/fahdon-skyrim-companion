@@ -1,8 +1,11 @@
 # Skyrim LLM Companion — Technical Design
 
 > Companion to [`plan.md`](plan.md). `plan.md` says **what** we build and in which order; this document says **how**.
-> Status: design draft, nothing built yet. Last updated: 2026-11-10.
-> Items marked **⚠ VERIFY** are assumptions to confirm in Phase 0 before relying on them.
+> Status: **the original design, written 2026-11-10 before any code.** Most of it was built, but not everything, and some
+> parts changed: for example, the app and plugin talk over local HTTP, the local model is a fine-tune with its own prompt
+> format, and the conversation memory and phone access came later. Where this differs from the code, the code is right.
+> See [`README.md`](README.md) and [`CLAUDE.md`](CLAUDE.md) for the current state.
+> Items marked **⚠ VERIFY** were assumptions to confirm in Phase 0; not all of these marks were updated afterwards.
 
 ---
 

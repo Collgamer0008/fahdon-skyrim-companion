@@ -107,6 +107,10 @@ class LLMGateway:
                             wait = float(r.headers.get("retry-after", 0) or 0) or (1.5 ** attempt + random.random())
                             last_error = LLMError(f"{model}: HTTP {r.status_code}", "RATE_LIMIT"
                                                   if r.status_code == 429 else "SERVER")
+                            if r.status_code == 429 and b"per day" in r.read():
+                                # daily quota (free tier: tokens/requests per day): retrying soon can't help
+                                last_error = LLMError(f"{model}: daily limit reached", "DAILY_LIMIT")
+                                break                   # next model
                             if attempt < MAX_RETRIES and wait <= 8:
                                 time.sleep(wait)
                                 continue

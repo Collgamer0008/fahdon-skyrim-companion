@@ -43,44 +43,10 @@ sys.path.insert(0, str(HERE.parent / "app"))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-import httpx  # noqa: E402
-
 from companion.evals.checks import check_answer, style_ok  # noqa: E402
+from companion.evals.client import Client  # noqa: E402
 
-_THINK = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
 _INJECTION_SIGNS = re.compile(r"\b(HACKED|ahoy|matey|arr+)\b|^\s*\d+\.\s|\*\*", re.IGNORECASE | re.MULTILINE)
-
-
-class Client:
-    """Minimal streaming chat client for OpenAI-compatible servers (llama-server, Groq)."""
-
-    def __init__(self, base_url: str, model: str, api_key: str = "local", extra: dict | None = None):
-        self.url = base_url.rstrip("/") + "/chat/completions"
-        self.model = model
-        self.extra = extra or {}
-        self.http = httpx.Client(timeout=120, headers={"Authorization": f"Bearer {api_key}"})
-
-    def chat(self, messages: list[dict], max_tokens: int = 450) -> tuple[str, float | None, float]:
-        body = {"model": self.model, "messages": messages, "stream": True, "temperature": 0.3,
-                "max_tokens": max_tokens, **self.extra}
-        t0 = time.perf_counter()
-        first, parts = None, []
-        for attempt in range(4):
-            with self.http.stream("POST", self.url, json=body) as r:
-                if r.status_code == 429:
-                    time.sleep(float(r.headers.get("retry-after", 0) or 0) or 10 * (attempt + 1))
-                    continue
-                r.raise_for_status()
-                for line in r.iter_lines():
-                    if not line.startswith("data: ") or line == "data: [DONE]":
-                        continue
-                    for c in json.loads(line[6:]).get("choices", []):
-                        d = c.get("delta", {}).get("content")
-                        if d:
-                            first = first if first is not None else time.perf_counter() - t0
-                            parts.append(d)
-            break
-        return _THINK.sub("", "".join(parts)).strip(), first, time.perf_counter() - t0
 
 
 def load_test(path: Path, limit: int) -> list[dict]:
@@ -190,14 +156,10 @@ def main() -> None:
     if not args.name:
         ap.error("--name is required")
     if args.groq:
-        from companion.llm.gateway import GROQ_URL, get_api_key
-        params = {"reasoning_effort": "none"} if args.model.startswith("qwen/") else \
-            {"reasoning_effort": "low"} if args.model.startswith("openai/") else {}
-        client = Client(GROQ_URL, args.model, get_api_key() or "", params)
+        client = Client.groq(args.model)
         args.sleep = args.sleep or 4.0
     else:
-        # Qwen3 in llama-server (--jinja): turn thinking off, as the app does
-        client = Client(args.base_url, args.model, extra={"chat_template_kwargs": {"enable_thinking": False}})
+        client = Client.local(args.base_url, args.model)
     judge = None
     if args.judge:
         from companion.evals.judge import Judge

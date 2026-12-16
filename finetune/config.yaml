@@ -4,10 +4,11 @@
 
 base_model: unsloth/Qwen3-4B          # loaded in 4-bit NF4 (bitsandbytes); Apache-2.0
 tokenizer_for_check: Qwen/Qwen3-4B    # tokenizer used by --check (no GPU, no model weights)
-data_dir: finetune/data/fahdon_lore_qa
-output_dir: finetune/runs/fahdon-qwen3-4b-qlora
+data_dir: finetune/data/fahdon_v2        # built by build_fahdon_dataset.py (git-ignored: game text + save data)
+data_prefix: full_                       # full_train.jsonl.gz / full_val.jsonl.gz
+output_dir: finetune/runs/fahdon-v2-qwen3-4b
 
-# The app's prompts are ~700 tokens of system prompt + up to ~2.5k tokens of evidence. --check reports how many
+# Fahdon's prompt is the persona (~1k tokens) + up to 3 recalled pages and/or save facts. --check reports how many
 # examples exceed this; lower to 2048 if training runs out of memory (longer examples are then dropped).
 max_seq_length: 3072
 
@@ -28,7 +29,7 @@ train:
   optim: adamw_8bit
   logging_steps: 5
   eval_steps: 50
-  save_steps: 100
+  save_steps: 50                      # ~45 min on a 3060 Laptop; resume with --resume
   seed: 13
   train_on_responses_only: true       # loss only on Fahdon's answer, not on the prompt/evidence
 

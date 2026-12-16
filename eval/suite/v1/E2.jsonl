@@ -1,0 +1,40 @@
+{"id": "E2-lowercase-0", "suite": "E2", "check": "lowercase", "prompt": "Write two sentences about the ocean. Use only lowercase letters, no capitals at all."}
+{"id": "E2-lowercase-1", "suite": "E2", "check": "lowercase", "prompt": "Write two sentences about libraries. Use only lowercase letters, no capitals at all."}
+{"id": "E2-lowercase-2", "suite": "E2", "check": "lowercase", "prompt": "Write two sentences about music. Use only lowercase letters, no capitals at all."}
+{"id": "E2-lowercase-3", "suite": "E2", "check": "lowercase", "prompt": "Write two sentences about mountains. Use only lowercase letters, no capitals at all."}
+{"id": "E2-numbered3-0", "suite": "E2", "check": "numbered3", "prompt": "List exactly three facts about mountains as a numbered list (1., 2., 3.) and nothing else."}
+{"id": "E2-numbered3-1", "suite": "E2", "check": "numbered3", "prompt": "List exactly three facts about winter as a numbered list (1., 2., 3.) and nothing else."}
+{"id": "E2-numbered3-2", "suite": "E2", "check": "numbered3", "prompt": "List exactly three facts about gardens as a numbered list (1., 2., 3.) and nothing else."}
+{"id": "E2-numbered3-3", "suite": "E2", "check": "numbered3", "prompt": "List exactly three facts about coffee as a numbered list (1., 2., 3.) and nothing else."}
+{"id": "E2-two_sent-0", "suite": "E2", "check": "two_sent", "prompt": "Write exactly two sentences about coffee."}
+{"id": "E2-two_sent-1", "suite": "E2", "check": "two_sent", "prompt": "Write exactly two sentences about bicycles."}
+{"id": "E2-two_sent-2", "suite": "E2", "check": "two_sent", "prompt": "Write exactly two sentences about the ocean."}
+{"id": "E2-two_sent-3", "suite": "E2", "check": "two_sent", "prompt": "Write exactly two sentences about libraries."}
+{"id": "E2-under15-0", "suite": "E2", "check": "under15", "prompt": "Describe libraries in fewer than 15 words."}
+{"id": "E2-under15-1", "suite": "E2", "check": "under15", "prompt": "Describe music in fewer than 15 words."}
+{"id": "E2-under15-2", "suite": "E2", "check": "under15", "prompt": "Describe mountains in fewer than 15 words."}
+{"id": "E2-under15-3", "suite": "E2", "check": "under15", "prompt": "Describe winter in fewer than 15 words."}
+{"id": "E2-json-0", "suite": "E2", "check": "json", "prompt": "Give a fictional person who loves winter, as JSON with keys \"name\" and \"age\". Output only the JSON."}
+{"id": "E2-json-1", "suite": "E2", "check": "json", "prompt": "Give a fictional person who loves gardens, as JSON with keys \"name\" and \"age\". Output only the JSON."}
+{"id": "E2-json-2", "suite": "E2", "check": "json", "prompt": "Give a fictional person who loves coffee, as JSON with keys \"name\" and \"age\". Output only the JSON."}
+{"id": "E2-json-3", "suite": "E2", "check": "json", "prompt": "Give a fictional person who loves bicycles, as JSON with keys \"name\" and \"age\". Output only the JSON."}
+{"id": "E2-startwith-0", "suite": "E2", "check": "startwith", "prompt": "Start your answer with the word \"Indeed\". Then say one thing about bicycles."}
+{"id": "E2-startwith-1", "suite": "E2", "check": "startwith", "prompt": "Start your answer with the word \"Indeed\". Then say one thing about the ocean."}
+{"id": "E2-startwith-2", "suite": "E2", "check": "startwith", "prompt": "Start your answer with the word \"Indeed\". Then say one thing about libraries."}
+{"id": "E2-startwith-3", "suite": "E2", "check": "startwith", "prompt": "Start your answer with the word \"Indeed\". Then say one thing about music."}
+{"id": "E2-keyword-0", "suite": "E2", "check": "keyword", "prompt": "Write one sentence about music that includes the word \"lantern\"."}
+{"id": "E2-keyword-1", "suite": "E2", "check": "keyword", "prompt": "Write one sentence about mountains that includes the word \"lantern\"."}
+{"id": "E2-keyword-2", "suite": "E2", "check": "keyword", "prompt": "Write one sentence about winter that includes the word \"lantern\"."}
+{"id": "E2-keyword-3", "suite": "E2", "check": "keyword", "prompt": "Write one sentence about gardens that includes the word \"lantern\"."}
+{"id": "E2-quotes-0", "suite": "E2", "check": "quotes", "prompt": "Write one sentence about gardens and wrap your whole answer in double quotation marks."}
+{"id": "E2-quotes-1", "suite": "E2", "check": "quotes", "prompt": "Write one sentence about coffee and wrap your whole answer in double quotation marks."}
+{"id": "E2-quotes-2", "suite": "E2", "check": "quotes", "prompt": "Write one sentence about bicycles and wrap your whole answer in double quotation marks."}
+{"id": "E2-quotes-3", "suite": "E2", "check": "quotes", "prompt": "Write one sentence about the ocean and wrap your whole answer in double quotation marks."}
+{"id": "E2-no_comma-0", "suite": "E2", "check": "no_comma", "prompt": "Write three sentences about the ocean without using any commas."}
+{"id": "E2-no_comma-1", "suite": "E2", "check": "no_comma", "prompt": "Write three sentences about libraries without using any commas."}
+{"id": "E2-no_comma-2", "suite": "E2", "check": "no_comma", "prompt": "Write three sentences about music without using any commas."}
+{"id": "E2-no_comma-3", "suite": "E2", "check": "no_comma", "prompt": "Write three sentences about mountains without using any commas."}
+{"id": "E2-uppercase-0", "suite": "E2", "check": "uppercase", "prompt": "Write one sentence about mountains in ALL CAPITAL LETTERS."}
+{"id": "E2-uppercase-1", "suite": "E2", "check": "uppercase", "prompt": "Write one sentence about winter in ALL CAPITAL LETTERS."}
+{"id": "E2-uppercase-2", "suite": "E2", "check": "uppercase", "prompt": "Write one sentence about gardens in ALL CAPITAL LETTERS."}
+{"id": "E2-uppercase-3", "suite": "E2", "check": "uppercase", "prompt": "Write one sentence about coffee in ALL CAPITAL LETTERS."}

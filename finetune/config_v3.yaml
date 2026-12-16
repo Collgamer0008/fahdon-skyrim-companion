@@ -1,0 +1,37 @@
+# QLoRA fine-tune of Qwen3-4B for Fahdon, SECOND fine-tune (files tagged v3). Same settings as config.yaml.
+# Sized for a 6 GB laptop GPU (RTX 3060 Laptop): 4-bit base weights (~2.6 GB) + LoRA adapters + 8-bit AdamW,
+# batch 1 with gradient accumulation and Unsloth's gradient checkpointing.
+
+base_model: unsloth/Qwen3-4B          # loaded in 4-bit NF4 (bitsandbytes); Apache-2.0
+tokenizer_for_check: Qwen/Qwen3-4B    # tokenizer used by --check (no GPU, no model weights)
+data_dir: finetune/data/fahdon_v3        # built by build_fahdon_v3.py (git-ignored: game text + save data)
+data_prefix: full_                       # full_train.jsonl.gz / full_val.jsonl.gz
+output_dir: finetune/runs/fahdon-v3-qwen3-4b   # second fine-tune ("ft2"), trained from base Qwen3-4B
+
+# Fahdon's prompt is the persona (~1k tokens) + up to 3 recalled pages and/or save facts. --check reports how many
+# examples exceed this; lower to 2048 if training runs out of memory (longer examples are then dropped).
+max_seq_length: 3072
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+train:
+  epochs: 2
+  per_device_batch_size: 1
+  gradient_accumulation_steps: 16     # effective batch 16
+  learning_rate: 2.0e-4
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  optim: adamw_8bit
+  logging_steps: 5
+  eval_steps: 50
+  save_steps: 50                      # ~45 min on a 3060 Laptop; resume with --resume
+  seed: 13
+  train_on_responses_only: true       # loss only on Fahdon's answer, not on the prompt/evidence
+
+export:
+  gguf_quantization: q4_k_m           # for llama-server (the app's planned local mode)

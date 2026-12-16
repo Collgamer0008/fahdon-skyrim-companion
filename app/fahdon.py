@@ -61,6 +61,8 @@ def start_server(state: AppState) -> tuple[str, uvicorn.Server]:
             break
         time.sleep(0.05)
     publish_ipc(state, port)
+    if state.remote is not None:
+        state.remote.start()            # phone access over Tailscale, if a password was set
     return f"http://127.0.0.1:{port}/?t={state.token}", server
 
 

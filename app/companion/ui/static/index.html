@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Fahdon</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
 
@@ -31,6 +31,42 @@
     </div>
   </div>
 </section>
+
+<!-- ============ LOGIN (phone / other device over Tailscale) ============ -->
+<section id="login" class="screen hidden">
+  <div class="tome">
+    <h1 class="title">Fahdon</h1>
+    <p class="subtitle">"Friend," in the tongue of dragons</p>
+    <div class="rule"></div>
+    <div class="setup-row">
+      <h3>Password</h3>
+      <p class="fine">The password you set under "Phone access" in the Fahdon app on your PC.</p>
+      <form id="login-form" class="inline">
+        <input id="login-pw" type="password" autocomplete="current-password" placeholder="password">
+        <button class="btn" type="submit">Enter</button>
+      </form>
+      <p id="login-msg" class="msg"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PHONE ACCESS (desktop only) ============ -->
+<div id="remote-panel" class="modal hidden">
+  <div class="tome">
+    <h3 class="side-title">Phone access</h3>
+    <p class="fine">Chat with Fahdon from your phone or another laptop through Tailscale, a private network
+      between your own devices. Install Tailscale on this PC and the other device and sign in to the same account.
+      Nobody outside your Tailscale network can reach it.</p>
+    <p id="remote-state"></p>
+    <form id="remote-form" class="inline">
+      <input id="remote-pw" type="password" autocomplete="new-password" placeholder="new password (8+ characters)">
+      <button class="btn" type="submit">Set password</button>
+    </form>
+    <p id="remote-msg" class="msg"></p>
+    <div class="inline"><button id="remote-off" class="btn ghost small">Turn off</button>
+      <span class="spacer"></span><button id="remote-close" class="btn small">Close</button></div>
+  </div>
+</div>
 
 <!-- ============ SAVE PICKER ============ -->
 <section id="saves" class="screen hidden">
@@ -67,6 +103,8 @@
         <option value="2">Directions</option><option value="3">Full</option>
       </select>
     </label>
+    <button id="phone" class="btn ghost desktop-only" title="Chat with Fahdon from your phone">Phone access</button>
+    <button id="forget" class="btn ghost" title="Wipe everything Fahdon remembers of your talks with this character">Forget talks</button>
     <button id="change-save" class="btn ghost">Change save</button>
   </header>
 
@@ -109,6 +147,6 @@
   </div>
 </section>
 
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=3"></script>
 </body>
 </html>

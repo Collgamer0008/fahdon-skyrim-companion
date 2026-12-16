@@ -1,0 +1,33 @@
+{
+ "articles": {
+  "heldout": 286,
+  "core": 150,
+  "calib": 140
+ },
+ "facts": {
+  "heldout": 744,
+  "core": 405,
+  "calib": 381
+ },
+ "facts_by_tier": {
+  "heldout/easy": 137,
+  "heldout/medium": 317,
+  "heldout/hard": 290,
+  "core/easy": 295,
+  "core/medium": 110,
+  "calib/easy": 80,
+  "calib/medium": 169,
+  "calib/hard": 132
+ },
+ "with_reverse": 553,
+ "with_2_paraphrases": 1466,
+ "validation": {
+  "ok": 1530,
+  "answer_in_question": 42,
+  "answer_too_long": 94,
+  "answer_not_in_passage": 22,
+  "ambiguous": 9,
+  "refers_to_passage": 19,
+  "missing_field": 1
+ }
+}

@@ -15,7 +15,7 @@
 
 namespace
 {
-    constexpr auto kPluginVersion = "0.5.0";
+    constexpr auto kPluginVersion = "0.6.0";
 
     // DirectInput scan codes
     constexpr std::uint32_t kChatKey = 0x41;       // F7
@@ -119,7 +119,227 @@ namespace
         return {};
     }
 
+    // ---- directions ----------------------------------------------------------------------------------------
+    // Skyrim's map: +y is north, +x is east; an angle of 0 faces north and grows clockwise (radians).
+    constexpr std::array<const char*, 8> kCompass = { "north", "north-east", "east", "south-east",
+                                                      "south", "south-west", "west", "north-west" };
+
+    float BearingDeg(const RE::NiPoint3& from, const RE::NiPoint3& to)
+    {
+        const float deg = std::atan2(to.x - from.x, to.y - from.y) * 180.0f / 3.14159265f;
+        return deg < 0 ? deg + 360.0f : deg;
+    }
+
+    const char* CompassWord(float deg) { return kCompass[static_cast<int>((deg + 22.5f) / 45.0f) % 8]; }
+
+    // "ahead" / "behind" / "to the left" / "to the right" of where the player is facing
+    const char* RelativeWord(const RE::PlayerCharacter* player, const RE::NiPoint3& to)
+    {
+        float rel = BearingDeg(player->GetPosition(), to) - player->GetAngleZ() * 180.0f / 3.14159265f;
+        while (rel > 180.0f) rel -= 360.0f;
+        while (rel < -180.0f) rel += 360.0f;
+        if (std::fabs(rel) <= 45.0f) return "ahead";
+        if (std::fabs(rel) >= 135.0f) return "behind";
+        return rel > 0 ? "to the right" : "to the left";
+    }
+
+    // ---- known places: discovered map markers of the player's world (cities live in child worldspaces) --------
+    constexpr float kLandmarkUnits = 1600.0f * kUnitsPerMetre;
+    constexpr std::size_t kMaxLandmarks = 4;
+
+    RE::TESWorldSpace* RootWorld(RE::TESWorldSpace* w)
+    {
+        while (w && w->parentWorld) {
+            w = w->parentWorld;
+        }
+        return w;
+    }
+
+    struct Marker
+    {
+        RE::TESObjectREFR* ref;
+        RE::MapMarkerData* data;
+    };
+
+    // Marker references never move, so they are collected once per root world; visibility is checked each time.
+    const std::vector<Marker>& MarkersOf(RE::TESWorldSpace* root)
+    {
+        static RE::TESWorldSpace* cachedFor = nullptr;
+        static std::vector<Marker> cache;
+        if (root == cachedFor) {
+            return cache;
+        }
+        cachedFor = root;
+        cache.clear();
+        auto collect = [&](RE::TESWorldSpace* w) {
+            if (!w || !w->persistentCell) {
+                return;
+            }
+            w->persistentCell->ForEachReference([&](RE::TESObjectREFR& ref) {
+                if (auto* mm = ref.extraList.GetByType<RE::ExtraMapMarker>(); mm && mm->mapData) {
+                    cache.push_back({ &ref, mm->mapData });
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+        };
+        collect(root);
+        if (auto* data = RE::TESDataHandler::GetSingleton()) {
+            for (auto* w : data->GetFormArray<RE::TESWorldSpace>()) {
+                if (w != root && RootWorld(w) == root) {
+                    collect(w);
+                }
+            }
+        }
+        SKSE::log::info("map markers for {}: {}", NameOf(root), cache.size());
+        return cache;
+    }
+
+    const Marker* MarkerNamed(RE::TESWorldSpace* root, std::string_view name)
+    {
+        for (const auto& m : MarkersOf(root)) {
+            if (const char* n = m.data->locationName.GetFullName(); n && name == n) {
+                return &m;
+            }
+        }
+        return nullptr;
+    }
+
+    std::string LandmarksJson(RE::PlayerCharacter* player, RE::TESWorldSpace* root, const std::string& here)
+    {
+        struct Hit
+        {
+            float d;
+            std::string json;
+        };
+        std::vector<Hit> hits;
+        const auto pos = player->GetPosition();
+        for (const auto& m : MarkersOf(root)) {
+            if (!m.data->flags.any(RE::MapMarkerData::Flag::kVisible)) {
+                continue;                               // not discovered (not on the player's map)
+            }
+            const char* name = m.data->locationName.GetFullName();
+            if (!name || !*name || here == name) {
+                continue;
+            }
+            const auto mp = m.ref->GetPosition();
+            const float d = std::hypot(mp.x - pos.x, mp.y - pos.y);
+            if (d < 60.0f * kUnitsPerMetre || d > kLandmarkUnits) {
+                continue;
+            }
+            hits.push_back({ d, fmt::format(R"({{"name":"{}","metres":{},"dir":"{}"}})", Fahdon::Ipc::JsonEscape(name),
+                                            static_cast<int>(d / kUnitsPerMetre), CompassWord(BearingDeg(pos, mp))) });
+        }
+        std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.d < b.d; });
+        std::string out;
+        for (std::size_t i = 0; i < hits.size() && i < kMaxLandmarks; ++i) {
+            out += (i ? "," : "") + hits[i].json;
+        }
+        return out;
+    }
+
+    // ---- the current goal: the first displayed objective of the active (tracked) quest, else of any quest -----
+    std::string StripAliasTags(std::string text)        // "<Alias=Dragonstone>" -> "Dragonstone"
+    {
+        for (auto a = text.find("<Alias="); a != std::string::npos; a = text.find("<Alias=", a)) {
+            const auto e = text.find('>', a);
+            if (e == std::string::npos) {
+                break;
+            }
+            text.replace(a, e - a + 1, text.substr(a + 7, e - a - 7));
+        }
+        return text;
+    }
+
+    RE::TESObjectREFR* TargetRef(RE::PlayerCharacter* player, RE::BGSQuestObjective* obj)
+    {
+        auto* quest = obj->ownerQuest;
+        for (std::uint32_t i = 0; quest && i < obj->numTargets; ++i) {
+            auto* t = obj->targets[i];
+            if (!t) {
+                continue;
+            }
+            auto it = quest->refAliasMap.find(t->alias);
+            if (it == quest->refAliasMap.end()) {
+                continue;
+            }
+            auto ref = it->second.get();
+            if (ref && t->conditions.IsTrue(player, ref.get())) {
+                return ref.get();
+            }
+        }
+        return nullptr;
+    }
+
+    std::string GoalJson(RE::PlayerCharacter* player, RE::TESWorldSpace* root)
+    {
+        // Read from the quests themselves (the player's own objective list isn't exposed in a multi-runtime build).
+        // Prefer the quest the player is tracking (its "active" flag); else the first running quest with an
+        // objective on screen. ~1-2k quests: a cheap pointer walk every 2 s.
+        RE::BGSQuestObjective* pick = nullptr;
+        auto* data = RE::TESDataHandler::GetSingleton();
+        if (!data) {
+            return "null";
+        }
+        for (auto* quest : data->GetFormArray<RE::TESQuest>()) {
+            if (!quest || !quest->IsRunning()) {
+                continue;
+            }
+            const bool active = quest->IsActive();
+            if (pick && (pick->ownerQuest->IsActive() || !active)) {
+                continue;
+            }
+            for (auto* obj : quest->objectives) {
+                if (obj && obj->ownerQuest && obj->state == RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
+                    pick = obj;
+                    break;
+                }
+            }
+        }
+        if (!pick) {
+            return "null";
+        }
+        using Fahdon::Ipc::JsonEscape;
+        const auto text = StripAliasTags(pick->displayText.c_str() ? pick->displayText.c_str() : "");
+        std::string head = fmt::format(R"("objective":"{}","quest":"{}")", JsonEscape(text),
+                                       JsonEscape(NameOf(pick->ownerQuest)));
+        auto* ref = TargetRef(player, pick);
+        if (!ref) {
+            return "{" + head + "}";
+        }
+        const auto pos = player->GetPosition();
+        auto* refCell = ref->GetParentCell();
+        auto* myCell = player->GetParentCell();
+        const bool bothOutside = refCell && myCell && !refCell->IsInteriorCell() && !myCell->IsInteriorCell() &&
+                                 RootWorld(ref->GetWorldspace()) == root;
+        if (refCell && refCell == myCell && myCell->IsInteriorCell()) {            // same dungeon / house
+            const auto rp = ref->GetPosition();
+            const float d = rp.GetDistance(pos);
+            std::string dir = RelativeWord(player, rp);
+            if (rp.z - pos.z < -300.0f) dir += " and below";
+            else if (rp.z - pos.z > 300.0f) dir += " and above";
+            return "{" + head + fmt::format(R"(,"metres":{},"dir":"{}"}})", static_cast<int>(d / kUnitsPerMetre), dir);
+        }
+        std::string place = NameOf(ref->GetCurrentLocation());
+        if (bothOutside) {
+            const auto rp = ref->GetPosition();
+            return "{" + head + fmt::format(R"(,"place":"{}","metres":{},"dir":"{}"}})", JsonEscape(place),
+                                            static_cast<int>(std::hypot(rp.x - pos.x, rp.y - pos.y) / kUnitsPerMetre),
+                                            CompassWord(BearingDeg(pos, rp)));
+        }
+        // the target is inside somewhere else: point at that place's map marker, if the player is outdoors
+        if (!place.empty() && myCell && !myCell->IsInteriorCell()) {
+            if (const auto* m = MarkerNamed(root, place)) {
+                const auto mp = m->ref->GetPosition();
+                return "{" + head + fmt::format(R"(,"place":"{}","metres":{},"dir":"{}"}})", JsonEscape(place),
+                                                static_cast<int>(std::hypot(mp.x - pos.x, mp.y - pos.y) / kUnitsPerMetre),
+                                                CompassWord(BearingDeg(pos, mp)));
+            }
+        }
+        return "{" + head + (place.empty() ? "" : fmt::format(R"(,"place":"{}")", JsonEscape(place))) + "}";
+    }
+
     // JSON snapshot of the player's surroundings; "" if there is no player yet (main menu, loading).
+    // Keys match the "WHAT YOU SEE RIGHT NOW" section of the app's prompt (app/companion/prompting/fahdon.py).
     std::string SceneJson()
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
@@ -129,9 +349,11 @@ namespace
         }
         using Fahdon::Ipc::JsonEscape;
         std::string chain;
+        std::string here;
         std::string locationKey = "null";
         if (auto* loc = player->GetCurrentLocation()) {
             locationKey = FormKeyJson(loc);
+            here = NameOf(loc);
             for (auto* l = loc; l; l = l->parentLoc) {
                 if (auto n = NameOf(l); !n.empty()) {
                     chain += (chain.empty() ? "" : ",") + fmt::format(R"("{}")", JsonEscape(n));
@@ -142,21 +364,21 @@ namespace
         if (auto* calendar = RE::Calendar::GetSingleton()) {
             calendar->GetTimeDateString(when, sizeof(when), true);
         }
-
         struct Near
         {
             float distance;
             std::string json;
         };
         std::vector<Near> nearby;
-        const auto here = player->GetPosition();
+        const auto here_pos = player->GetPosition();
         if (auto* lists = RE::ProcessLists::GetSingleton()) {
             for (auto& handle : lists->highActorHandles) {
                 auto actor = handle.get();
                 if (!actor || actor.get() == player) {
                     continue;
                 }
-                const float d = actor->GetPosition().GetDistance(here);
+                const auto ap = actor->GetPosition();
+                const float d = ap.GetDistance(here_pos);
                 if (d > kNearbyUnits) {
                     continue;
                 }
@@ -165,10 +387,10 @@ namespace
                     continue;
                 }
                 nearby.push_back({ d, fmt::format(
-                                          R"({{"name":"{}","base":{},"metres":{},"follower":{},"hostile":{},"dead":{}}})",
+                                          R"({{"name":"{}","base":{},"metres":{},"dir":"{}","follower":{},"hostile":{},"dead":{}}})",
                                           JsonEscape(name), FormKeyJson(actor->GetActorBase()),
-                                          static_cast<int>(d / kUnitsPerMetre), actor->IsPlayerTeammate(),
-                                          actor->IsHostileToActor(player), actor->IsDead()) });
+                                          static_cast<int>(d / kUnitsPerMetre), RelativeWord(player, ap),
+                                          actor->IsPlayerTeammate(), actor->IsHostileToActor(player), actor->IsDead()) });
             }
         }
         std::sort(nearby.begin(), nearby.end(), [](const Near& a, const Near& b) { return a.distance < b.distance; });
@@ -177,10 +399,17 @@ namespace
             people += (i ? "," : "") + nearby[i].json;
         }
         auto* world = player->GetWorldspace();
+        auto* root = RootWorld(world);
+        const bool outside = !cell->IsInteriorCell();
+        const std::string facing = outside ? fmt::format(R"("{}")", CompassWord(std::fmod(
+                                                 player->GetAngleZ() * 180.0f / 3.14159265f + 360.0f, 360.0f)))
+                                           : "null";
+        const std::string landmarks = (outside && root) ? LandmarksJson(player, root, here) : "";
         return fmt::format(
-            R"({{"location":{},"places":[{}],"cell":"{}","interior":{},"worldspace":"{}","time":"{}","weather":"{}","in_combat":{},"nearby":[{}]}})",
+            R"({{"location":{},"places":[{}],"cell":"{}","interior":{},"worldspace":"{}","time":"{}","weather":"{}","in_combat":{},"facing":{},"nearby":[{}],"landmarks":[{}],"goal":{}}})",
             locationKey, chain, JsonEscape(NameOf(cell)), cell->IsInteriorCell(), JsonEscape(NameOf(world)),
-            JsonEscape(when), WeatherWord(), player->IsInCombat(), people);
+            JsonEscape(when), outside ? WeatherWord() : "", player->IsInCombat(), facing, people, landmarks,
+            GoalJson(player, root));
     }
 
     // Post the scene if it changed (ignoring the clock); `force` posts anyway (e.g. right before a question).

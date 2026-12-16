@@ -23,8 +23,11 @@ SOFTWARE.
 ---------------------------------------------------------------------------------
 Third-party content in this repository keeps its own license:
 - plugin/external/imgui: Dear ImGui v1.90.9 (git submodule), MIT
-- finetune/data/fahdon_lore_qa: derived from the UESP wiki (en.uesp.net), CC BY-SA 2.5
-  (see finetune/data/fahdon_lore_qa/LICENSE.md)
+- factbank/*.jsonl, eval/closed_book/questions.jsonl and eval/suite/v1, v2 (suites A, B and C): contain or are
+  derived from articles of the UESP wiki (https://en.uesp.net), by its contributors, CC BY-SA 2.5
+  (https://creativecommons.org/licenses/by-sa/2.5/). The article URL is stored with each item. Changes: excerpts
+  were selected, and questions, answers and altered passages were generated from them.
+- eval/suite/v1/E1.jsonl, eval/suite/v2/E1.jsonl: sample of MMLU (Hendrycks et al., 2021), MIT
 The Elder Scrolls and Skyrim are trademarks of ZeniMax Media Inc. This project is not affiliated with or
-endorsed by Bethesda or ZeniMax. No game files or game text are included: the app reads them from the
+endorsed by Bethesda or ZeniMax. No game files are included: the app reads game text from the
 player's own installation at runtime.
