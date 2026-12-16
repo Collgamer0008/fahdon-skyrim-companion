@@ -67,25 +67,14 @@ async function stream(path, body, onDelta) {
 
 function friendlyError(e) {
   switch (e.error) {
-    case "RATE_LIMIT": return "Groq is busy right now (free-tier limit). Give it half a minute and ask again.";
-    case "BAD_KEY": return "Groq rejected the API key. Add a new key in setup.";
-    case "NETWORK": return "Couldn't reach Groq. Check your internet connection.";
-    case "NO_KEY": return "No Groq key is set up yet.";
+    case "NO_ENGINE":
+    case "LOCAL_DOWN": return "Fahdon's local model isn't running on the PC. Start it, then ask again.";
     default: return e.message || "Something went wrong.";
   }
 }
 
 function esc(s) {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-}
-
-// [F2] / [F2, L3] -> chips; sources maps tag -> description (known once an answer is done)
-function withCitations(text, sources) {
-  return esc(text).replace(/\[((?:[FL]\d+)(?:\s*,\s*[FL]\d+)*)\]/g, (_, tags) =>
-    tags.split(/\s*,\s*/).map((t) => {
-      const src = sources && sources[t] ? sources[t] : t.startsWith("F") ? "your save" : "lore";
-      return `<span class="cite" title="${esc(src)}">${t}</span>`;
-    }).join(""));
 }
 
 function show(id) {
@@ -168,7 +157,8 @@ async function boot() {
   if (REMOTE && !TOKEN) return showLogin();
   const st = await api("/api/status");
   state.status = st;
-  if (!st.setup.game_found || !st.setup.key_present) return showSetup(st);
+  // the Groq key is optional (voice, memory notes): offer it, but let the player go on without one
+  if (!st.setup.game_found || (!st.setup.key_present && !state.keySkipped && !REMOTE)) return showSetup(st);
   if (st.loading.active) return showLoading();
   if (st.session) return showMain(st.session);
   return showSaves();
@@ -181,9 +171,11 @@ function showSetup(st) {
   g.innerHTML = st.setup.game_found
     ? `<h3>Skyrim</h3><p class="ok">Found at ${esc(st.setup.game_dir)}</p><p class="fine">Saves: ${esc(st.setup.saves_dir)}</p>`
     : `<h3>Skyrim</h3><p class="msg error">Skyrim Special Edition wasn't found. ${esc(st.setup.env_error || "")}</p>`;
+  $("#key-skip").classList.toggle("hidden", !st.setup.game_found);
   if (st.setup.key_present) $("#key-msg").textContent = "A key is already saved. Paste a new one to replace it.";
 }
 
+$("#key-skip").addEventListener("click", () => { state.keySkipped = true; boot(); });
 $("#key-save").addEventListener("click", async () => {
   const key = $("#key-input").value.trim();
   const msg = $("#key-msg");
@@ -336,7 +328,7 @@ function addTurn(who, text) {
   const div = document.createElement("div");
   div.className = `turn ${who}`;
   div.innerHTML = `<div class="who-label">${who === "player" ? "You" : "Fahdon"}</div><div class="text"></div>`;
-  div.querySelector(".text").innerHTML = who === "player" ? esc(text) : withCitations(text);
+  div.querySelector(".text").innerHTML = esc(text);
   $("#log").appendChild(div);
   $("#log").scrollTop = $("#log").scrollHeight;
   return div;
@@ -354,23 +346,12 @@ async function ask(question) {
   box.classList.add("caret");
   let text = "";
   try {
-    const done = await stream("/api/ask", { question }, (d) => {
+    await stream("/api/ask", { question }, (d) => {
       text += d;
-      box.innerHTML = withCitations(text);
+      box.textContent = text;
       $("#log").scrollTop = $("#log").scrollHeight;
     });
-    box.innerHTML = withCitations(text.trim(), done.sources);
-    const srcs = Object.entries(done.sources || {});
-    if (srcs.length) {
-      const s = document.createElement("div");
-      s.className = "sources";
-      s.innerHTML = srcs.map(([t, d]) => {
-        const [label, url] = d.split(" · https://");
-        const text = url ? `<span class="link" data-href="https://${esc(url)}">${esc(label)}</span>` : esc(d);
-        return `<span><span class="cite">${t}</span> ${text}</span>`;
-      }).join("");
-      turn.appendChild(s);
-    }
+    box.textContent = text.trim();
   } catch (e) {
     box.classList.add("error");
     box.textContent = e.message;
@@ -402,7 +383,7 @@ async function loadRecap(fresh) {
   try {
     await stream("/api/recap", { new: fresh }, (d) => {
       text += d;
-      box.innerHTML = withCitations(text);
+      box.textContent = text;
     });
   } catch (e) {
     box.textContent = e.message;

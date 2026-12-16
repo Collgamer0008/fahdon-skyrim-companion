@@ -1,4 +1,4 @@
-"""Rule-based answer checks shared by the answer eval (eval/answers) and the fine-tune eval (finetune/evaluate.py).
+"""Rule-based answer checks for the answer eval (eval/answers) and the dataset builders.
 
 No LLM calls here: everything is deterministic and fast, so it can run on every answer. The LLM judge
 (judge.py) covers what rules can't (faithfulness, tone).
@@ -154,5 +154,5 @@ def check_answer(answer: str, *, valid_tags: set[str] | None = None, evidence: s
 
 
 def style_ok(r: CheckResult) -> bool:
-    """Persona/format rules from system.txt: no banned phrases, no markdown, short."""
+    """Persona/format rules: no banned phrases, no markdown, short."""
     return not (r.banned_phrases or r.markdown or r.too_long)

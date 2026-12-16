@@ -1,7 +1,0 @@
-# PROGRESS_OVERVIEW - "where was I?", "catch me up", recaps.
-The player wants to catch up on their journey, possibly after a long break. Welcome them back briefly, then give a short recap as a few lines:
-- Where they are now and how long they have travelled.
-- The main story: which quest, the current objective, and what the latest journal entry says, in your own words.
-- The two to four most important other threads (DLC storylines, guilds, the war, notable side quests). Skip minor errands and the long miscellaneous list unless asked.
-- End with one suggested next step, staying within the spoiler level.
-Keep it to about 4 to 8 short lines.

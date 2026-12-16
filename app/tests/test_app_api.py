@@ -1,5 +1,5 @@
 """End-to-end test of the app API the way the window uses it: load on a background thread, then ask
-every kind of question from request threads. Needs the game, saves and a Groq key (uses a little quota)."""
+every kind of question from request threads. Needs the game, saves and the local model (app/tools/start_local_model.ps1). No Groq calls."""
 from __future__ import annotations
 
 import json
@@ -16,11 +16,11 @@ import tempfile  # noqa: E402
 os.environ["FAHDON_MEMORY_DIR"] = tempfile.mkdtemp(prefix="fahdon-memory-test-")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from companion.llm.gateway import get_api_key  # noqa: E402
+from companion.llm.local import LOCAL_MODEL_NAME, LocalEngine  # noqa: E402
 from companion.ui.server import AppState, create_app  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not get_api_key() or not Path(r"D:\Games\TES - Skyrim - Anniversary Edition\Data").is_dir(),
-                                reason="needs the game and a Groq key")
+pytestmark = pytest.mark.skipif(not Path(r"D:\Games\TES - Skyrim - Anniversary Edition\Data").is_dir()
+                                or not LocalEngine().available(), reason="needs the game and the local model running")
 
 # One question per evidence path: lore search (SQLite FTS + vectors), NPC, quest, history, stats, chit-chat.
 QUESTIONS = [
@@ -68,18 +68,21 @@ def ask(client, path: str, body: dict) -> tuple[str, dict]:
 @pytest.mark.parametrize("question", QUESTIONS)
 def test_every_question_kind_answers_without_error(client, question):
     text, last = ask(client, "/api/ask", {"question": question})
-    if last.get("error") == "RATE_LIMIT":
-        pytest.skip("Groq free-tier rate limit")
     assert "error" not in last, last
+    assert last["fast"] or last["model"] == LOCAL_MODEL_NAME          # only the local model speaks as Fahdon
     assert last.get("done") and text.strip()
 
 
 def test_journal_and_recap(client):
     assert len(client.get("/api/journal").json()["sessions"]) >= 10
     text, last = ask(client, "/api/recap", {"new": False})
-    if last.get("error") == "RATE_LIMIT":
-        pytest.skip("Groq free-tier rate limit")
     assert "error" not in last and text.strip()
+
+
+def test_without_the_local_model_he_says_so(client, monkeypatch):
+    monkeypatch.setattr(LocalEngine, "available", lambda self, force=False: False)
+    text, last = ask(client, "/api/ask", {"question": "Who is Delphine?"})
+    assert not text and last["error"] == "NO_ENGINE" and "local model" in last["message"]      # no cloud stand-in
 
 
 def test_security(client):

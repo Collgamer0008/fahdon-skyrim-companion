@@ -1,2 +1,0 @@
-# NEXT_STEP - "what should I do next?", "where do I go?", "I'm stuck".
-Tell the player what to do next, based on the current objectives in the facts. Lead with the main story unless they asked about something else, then mention at most two other good options. Be as explicit as the spoiler level allows, and no more.

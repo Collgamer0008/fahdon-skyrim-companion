@@ -1,15 +1,12 @@
-"""Messages for the LOCAL fine-tuned model, in the exact layout it was trained on (prompting/fahdon.py):
-system = persona + recalled pages + journey facts + live scene; then the plain conversation.
-
-The Groq path (prompts.build_messages) puts numbered evidence into the user turn and asks for [F1] citations; the
-fine-tuned model was never trained on that, so the local engine gets this format instead.
+"""The messages sent to Fahdon's local model, in the exact layout it was trained on (prompting/fahdon.py):
+system = persona + memory notes + recalled pages + journey facts + live scene; then the plain conversation.
 """
 from __future__ import annotations
 
 from ..facts.recipes import Evidence
 from .fahdon import SPOILER_LEVELS, system_prompt
 
-HISTORY_TURNS_LOCAL = 12          # ft3 trained on conversations of up to 12 exchanges
+HISTORY_TURNS = 12                # = memory.WINDOW; ft3 trained on conversations of up to 12 exchanges
 HISTORY_ANSWER_MAX = 600          # characters kept of each earlier answer
 MAX_PAGES, PAGE_CHARS = 3, 1200   # like training: 1-3 recalled pages of up to ~1,200-1,500 characters
 MAX_FACTS, FACTS_CHARS = 15, 2500
@@ -71,15 +68,15 @@ def scene_with_target(scene: dict | None, target: dict | None) -> dict | None:
     return sc
 
 
-def build_local_messages(question: str, ev: Evidence, spoiler_level: int, history: list[tuple[str, str]],
-                         scene: dict | None = None, target: dict | None = None,
-                         memory: list[str] | None = None, entity_names: list[str] | None = None) -> list[dict]:
+def build_messages(question: str, ev: Evidence, spoiler_level: int, history: list[tuple[str, str]],
+                   scene: dict | None = None, target: dict | None = None,
+                   memory: list[str] | None = None, entity_names: list[str] | None = None) -> list[dict]:
     """`memory`: notes about earlier talk that fell out of the history window (see companion.memory).
     `entity_names`: the people/places the question is about (router), to keep out namesakes' pages."""
     spoiler = SPOILER_LEVELS[max(0, min(spoiler_level, len(SPOILER_LEVELS) - 1))]
     pages, facts = pages_from(ev, entity_names), facts_from(ev)
     sc = scene_with_target(scene, target)
-    hist = [(q, a[:HISTORY_ANSWER_MAX]) for q, a in history[-HISTORY_TURNS_LOCAL:]]
+    hist = [(q, a[:HISTORY_ANSWER_MAX]) for q, a in history[-HISTORY_TURNS:]]
 
     def assemble() -> list[dict]:
         msgs = [{"role": "system", "content": system_prompt(spoiler, pages=pages, save_facts=facts, scene=sc,

@@ -11,9 +11,9 @@ Windows, Python 3.11. Run from the repository root unless noted.
 
 ```powershell
 pip install -r app/requirements.txt
+powershell -ExecutionPolicy Bypass -File app\tools\start_local_model.ps1    # REQUIRED: the model, on :8080 (llama-server)
 python app/fahdon.py                # desktop window; --browser = use a browser, --serve = server only, prints the URL
 python app/tools/chat.py            # terminal chat: /recap /spoiler 0-3 /sources /debug
-powershell -ExecutionPolicy Bypass -File app\tools\start_local_model.ps1    # fine-tuned model on :8080 (llama-server)
 
 python -m pytest app/tests                                                  # all tests
 python -m pytest app/tests/test_memory.py                                   # one file
@@ -22,8 +22,8 @@ python -m pytest app/tests/test_memory.py::test_verify_accepts_grounded_notes   
 powershell -ExecutionPolicy Bypass -File plugin\build.ps1                   # -> plugin\build\release\Fahdon.dll
 ```
 
-- Tests skip themselves when the game, the frozen save in `app/tests/fixtures/` (git-ignored) or a Groq key is missing,
-  so check the skip count before calling a run green. `test_app_api.py` makes real Groq calls.
+- Tests skip themselves when the game, the frozen save in `app/tests/fixtures/` (git-ignored) or the local model
+  (`test_app_api.py`) is missing, so check the skip count before calling a run green.
 - The built DLL is not deployed automatically. The game loads `<Skyrim>\Data\SKSE\Plugins\Fahdon.dll`.
 - The app must be restarted to pick up Python changes; files in `ui/static/` only need a page reload.
 
@@ -32,7 +32,7 @@ Evals (each script's docstring lists its options):
 ```powershell
 python eval/retrieval/run_retrieval_eval.py --show-misses
 python eval/router/run_router_eval.py --show-misses        # no LLM calls
-python eval/answers/run_answer_eval.py --judge             # end to end; uses Groq quota
+python eval/answers/run_answer_eval.py --judge             # end to end on the local model; --judge uses Groq quota
 python eval/memory/run_memory_test.py                      # needs llama-server + the Haiku judge (paid)
 python eval/suite/run_suite.py --name <run> --judge haiku  # model suite against :8080; resumable; Haiku is paid
 python eval/suite/run_suite.py --compare <runA> <runB> --judge haiku
@@ -46,31 +46,24 @@ python eval/suite/run_suite.py --compare <runA> <runB> --judge haiku
 and the phone:
 
 speller → `nlu/router.py` (intents + linked entities) → `facts/recipes.py` `EvidenceBuilder` (facts from the save,
-lore passages, quest walkthrough, live scene) → prompt → streaming LLM → `guards/streaming.py` (removes invented
-citations, blocks sentences naming unstarted story quests) → `memory.py`.
+lore passages, quest walkthrough, live scene) → prompt → local model → `guards/streaming.py` (blocks sentences
+naming unstarted story quests, strips stray tags) → `memory.py`.
 
 What a question *can* be answered from is decided by its intents in `EvidenceBuilder.build`. When an answer is vague or
 wrong, check the evidence there before blaming the model.
 
-### Two engines, two prompt formats
+### The model and its prompt
 
-Each question goes to the local model if llama-server answers on :8080, otherwise to Groq. They do not share a prompt:
+Only the fine-tuned local model (llama-server on :8080) answers as Fahdon. If it isn't running, `Session` raises
+`NO_ENGINE` and the player is told; there is deliberately no cloud stand-in. Groq (`llm/gateway.py`) is optional and only
+transcribes voice and writes memory notes first (the evals also use it as a judge). Don't make it answer.
 
-| | Local (fine-tuned Qwen3-4B) | Groq |
-|---|---|---|
-| Built by | `prompting/local_prompt.py` → `prompting/fahdon.py` | `prompting/prompts.py` |
-| Persona | `character/system_prompt.txt` (cursed scholar) | `app/data/prompts/system.txt` (older persona) |
-| Evidence | in the system prompt, no citations | numbered `<facts>`/`<lore>` in the user turn, cited as `[F1]`, `[L2]` |
-| History | 12 exchanges + long-term memory notes | 6 exchanges, no memory notes |
-
-A change to behaviour usually has to be made, and checked, on both paths.
+`prompting/messages.py` picks pages, facts and the live scene within the context budget, and `prompting/fahdon.py` lays
+out the system prompt around the persona in `character/system_prompt.txt`. He doesn't cite sources.
 
 `prompting/fahdon.py` is also the builder used by the training data and the eval suite. The model learned that exact
 layout, so changing it (or `character/system_prompt.txt`) puts the app out of step with the trained model and makes
 earlier eval results incomparable.
-
-Groq prompt wording lives in `app/data/prompts/*.txt`, not in code. See the README.txt there for conventions, keep
-`system.txt` under about 700 tokens, and run `test_prompts.py` after editing.
 
 ### Game data and save
 
@@ -84,9 +77,11 @@ Groq prompt wording lives in `app/data/prompts/*.txt`, not in code. See the READ
 ### Memory
 
 `memory.py` keeps 12 exchanges word for word and compacts older ones into append-only notes, written by Groq first with
-the local base model (LoRA off) as fallback. Every note is checked against the lines it came from. This proves a note
-matches what was *said*, not that it is true. `/forget` clears memory but not `memory/transcripts/*.jsonl`, the full
-log of real conversations. Tests must set `FAHDON_MEMORY_DIR` or pass `root=` so they never touch real memory.
+the local base model (LoRA off) as fallback. Every note is checked in code (`supported`): a note about the player must be
+backed by the player's own lines, and a note about Fahdon is kept only if it is a promise or something he didn't know.
+His claims are never kept, because he gets things wrong and a note would come back to him as true. `/forget` clears
+memory but not `memory/transcripts/*.jsonl`, the full log of real conversations. Tests must set `FAHDON_MEMORY_DIR` or
+pass `root=` so they never touch real memory.
 
 ### Plugin ↔ app
 
@@ -113,7 +108,8 @@ API-key and remote-settings endpoints. Keep new desktop-only endpoints blocked t
   `spent.json`.
 - Training runs in a separate venv and needs `HF_HOME=D:\AI\hf-cache` with `HF_HUB_OFFLINE=1`, otherwise it silently
   re-downloads the base model. `finetune/train_watchdog.ps1` sets these and resumes after memory kills.
-- `finetune/build_dataset.py` and `finetune/evaluate.py` belong to the old citation-style design.
+- `evals/checks.py` `is_refusal` misses many in-character refusals ("gone from my mind"). The frozen suites and dataset
+  builders use it too, so changing it makes earlier results incomparable.
 
 ## Things to know
 

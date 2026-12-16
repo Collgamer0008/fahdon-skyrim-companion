@@ -27,9 +27,7 @@ from ..nlu.router import EntityLinker, LinkedEntity, Router, Understanding  # no
 from ..guide.pack import GuidePack  # noqa: E402
 from ..nlu.speller import Speller  # noqa: E402
 from ..journal.journal import Journal  # noqa: E402
-from ..prompting.local_prompt import build_local_messages  # noqa: E402
-from ..prompting.prompts import build_messages, format_evidence, system_prompt  # noqa: E402
-from ..prompting.templates import render  # noqa: E402
+from ..prompting.messages import REPLY_TOKENS, build_messages  # noqa: E402
 from ..world.store import EMBED_MODEL, WorldStore  # noqa: E402
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -48,7 +46,7 @@ FORGET_REPLY = "(Fahdon's memory of your talks has been wiped. He starts fresh w
 def _groq_or_none() -> LLMGateway | None:
     try:
         return LLMGateway()
-    except LLMError as e:          # no Groq key: fine when the local model runs
+    except LLMError as e:          # no Groq key: no voice, and the local model writes the memory notes
         if e.code != "NO_KEY":
             raise
         return None
@@ -61,8 +59,11 @@ HELP_TEXT = (
     "  - What did I do in the Companions questline?\n"
     "  - Who is Delphine? / What happened to the Dwemer?\n"
     "  - How many dragons have I killed?\n"
-    "Answers come only from your save and your game's own texts, with sources in [brackets]."
+    "What I know of your journey comes from your save; the lore comes from your game's texts and the UESP wiki."
 )
+
+RECAP_ASK = "Remind me where I am in my journey. A short recap, please."     # worded like the training data
+NO_MODEL = ("Fahdon's local model isn't running. Start it on the PC (app/tools/start_local_model.ps1), then ask again.")
 
 
 @dataclass
@@ -72,8 +73,7 @@ class Turn:
     answer: str = ""
     understanding: Understanding | None = None
     evidence: Evidence | None = None
-    sources: dict[str, str] = field(default_factory=dict)
-    cited: list[str] = field(default_factory=list)
+    messages: list[dict] = field(default_factory=list)      # exactly what the model was given
     stats: StreamStats | None = None
     fast_path: bool = False
     timings: dict[str, float] = field(default_factory=dict)
@@ -92,7 +92,7 @@ class Session:
         load_order = self.save.plugins + self.save.light_plugins
         if reuse is not None and reuse.world.load_order == load_order:
             self.gd, self.embedder, self.world = reuse.gd, reuse.embedder, reuse.world
-            self.journal, self.llm, self.local = reuse.journal, reuse.llm, reuse.local
+            self.journal, self.groq, self.local = reuse.journal, reuse.groq, reuse.local
         else:
             self.gd = GameData(env.data_dir, env.language)
             progress("Loading the embedding model…")
@@ -100,11 +100,12 @@ class Session:
             progress("Opening the world store…")
             self.world = WorldStore(self.gd).open(load_order, embedder=self.embedder, progress=progress)
             self.journal = Journal(env.saves_dir, self.gd, self.world)
-            # local first (Fahdon's fine-tuned model via llama-server), Groq as the fallback; either may be missing
+            # only the local model (llama-server) ever speaks as Fahdon. Groq is optional and never answers: it turns
+            # speech into text (voice mode) and writes the memory notes
             self.local = reuse.local if reuse is not None else LocalEngine()
-            self.llm = reuse.llm if reuse is not None else _groq_or_none()
-            if self.llm is not None:
-                self.llm.warm()
+            self.groq = reuse.groq if reuse is not None else _groq_or_none()
+            if self.groq is not None:
+                self.groq.warm()
         self.report = build_report(self.save, self.gd, self.world.quests, self.world.forms)
         self.spoiler_level = spoiler_level
         self.builder = EvidenceBuilder(self.world, self.report, spoiler_level)
@@ -121,7 +122,7 @@ class Session:
         self.sessions = self.journal.sessions(self.save_path.name, self.snapshots)
         self.builder.sessions = self.sessions
         # his memory of talks with this character: recent exchanges word for word + verified notes (persisted)
-        self.memory = Memory(self.save.header.player_name, make_summarizer(self.local, self.llm))
+        self.memory = Memory(self.save.header.player_name, make_summarizer(self.local, self.groq))
         self.memory.recent = [r for r in self.memory.recent if r.get("a") != HELP_TEXT]   # saved by an older version
         self.history: list[tuple[str, str]] = self.memory.history()
         self.turns: list[Turn] = []
@@ -209,8 +210,8 @@ class Session:
             style: str = "app", source: str = "app") -> Iterator[str]:
         """`target`: what the player points at in game ({"name", "kind", "base": {"plugin", "id"}}), if anything.
         `scene`: the player's live surroundings from the plugin (place, time, weather, people nearby).
-        `style`: where the answer is shown: "app" (window, with source tags), or in game "chat" / "quick" / "voice"
-        (spoken style, no tags on screen, shorter)."""
+        `style`: where the answer is shown: "app" (window), or in game "chat" / "quick" / "voice" (the last two are
+        kept shorter)."""
         turn = Turn(question)
         turn.source = source
         self.turns.append(turn)
@@ -246,7 +247,6 @@ class Session:
             self.builder.book_passages(ev, entity.formkey)
         turn.evidence = ev
         turn.timings["evidence_ms"] = (time.perf_counter() - t) * 1000
-        target_note = f"{target.get('name') or 'something'} ({target.get('kind', 'object')})" if target else None
 
         fast = self._fast_path(u, ev)
         if fast:
@@ -257,49 +257,24 @@ class Session:
             yield fast
             return
 
-        if self.local is not None and self.local.available():
-            msgs = build_local_messages(question, ev, self.spoiler_level, self.history, scene=scene, target=target,
-                                        memory=self.memory_notes(),
-                                        entity_names=[le.entity.name for le in u.entities if le.entity.name])
-            guard = StreamGuard(set(), self.blocked_names(question, ev), hide_citations=True)
-            turn.sources, turn.stats = {}, StreamStats()
-            parts: list[str] = []
-            try:
-                for piece in guard.filter(self.local.stream(msgs, max_tokens=200 if style in ("quick", "voice")
-                                                            else 350, stats=turn.stats)):
-                    parts.append(piece)
-                    yield piece
-            except LLMError as e:
-                # the server went away before saying anything: answer through Groq instead (below)
-                if e.code != "LOCAL_DOWN" or parts or self.llm is None:
-                    raise
-            else:
-                turn.answer = "".join(parts).strip()
-                turn.timings["blocked_sentences"] = guard.blocked_sentences
-                self._remember(question, turn.answer)
-                return
-        if self.llm is None:
-            raise LLMError("No model to answer with: start the local model (app/tools/start_local_model.ps1) "
-                           "or add a Groq key.", "NO_ENGINE")
-
-        # walkthrough guidance only when a walkthrough excerpt actually made it into the facts
-        prompt_intents = [i for i in u.intents if i != "GUIDE"] + (["GUIDE"] if ev.guide_used else [])
-        messages, turn.sources = build_messages(question, ev, self.spoiler_level, self.history,
-                                                intents=prompt_intents, target_note=target_note,
-                                                player_name=self.save.header.player_name, style=style)
-        in_game = style in ("chat", "quick", "voice")
-        guard = StreamGuard(set(turn.sources), self.blocked_names(question, ev), hide_citations=in_game)
+        self._need_model()
+        turn.messages = build_messages(question, ev, self.spoiler_level, self.history, scene=scene, target=target,
+                                       memory=self.memory_notes(),
+                                       entity_names=[le.entity.name for le in u.entities if le.entity.name])
+        guard = StreamGuard(self.blocked_names(question, ev))
         turn.stats = StreamStats()
         parts: list[str] = []
-        # short answers come from the prompt; this limit only stops runaways (gpt-oss also spends tokens reasoning)
-        max_tokens = 450 if style in ("quick", "voice") else 700
-        for piece in guard.filter(self.llm.stream(messages, max_tokens=max_tokens, stats=turn.stats)):
+        for piece in guard.filter(self.local.stream(turn.messages, stats=turn.stats,
+                                                    max_tokens=200 if style in ("quick", "voice") else REPLY_TOKENS)):
             parts.append(piece)
             yield piece
         turn.answer = "".join(parts).strip()
-        turn.cited = guard.used_tags
         turn.timings["blocked_sentences"] = guard.blocked_sentences
         self._remember(question, turn.answer)
+
+    def _need_model(self) -> None:
+        if not self.local.available(force=True):
+            raise LLMError(NO_MODEL, "NO_ENGINE")
 
     def memory_notes(self) -> list[str] | None:
         """Notes about earlier talk that fell out of the history window (companion.memory)."""
@@ -320,10 +295,8 @@ class Session:
 
     @property
     def engine(self) -> str:
-        """Which model answers the next question: "local", "groq" or "none"."""
-        if self.local is not None and self.local.available():
-            return "local"
-        return "groq" if self.llm is not None else "none"
+        """What answers the next question: "local", or "none" when llama-server isn't running."""
+        return "local" if self.local.available() else "none"
 
     def recap(self, refresh: bool = False) -> Iterator[str]:
         """'Previously in Skyrim...' for the current save; generated once per save and spoiler level, then cached."""
@@ -336,25 +309,10 @@ class Session:
         self.builder.storyline_facts(ev)
         self.builder.active_quest_facts(ev, limit=6)
         self.builder.journal_sessions(ev)
-        if self.llm is None:            # local only: ask the fine-tuned model in its own format (no citations)
-            if self.local is None or not self.local.available():
-                raise LLMError("No model to answer with: start the local model or add a Groq key.", "NO_ENGINE")
-            msgs = build_local_messages("Remind me where I am in my journey. A short recap, please.", ev,
-                                        self.spoiler_level, [])
-            guard = StreamGuard(set(), self.blocked_names("", ev), hide_citations=True)
-            parts: list[str] = []
-            for piece in guard.filter(self.local.stream(msgs, max_tokens=400)):
-                parts.append(piece)
-                yield piece
-            return
-        evidence, sources = format_evidence(ev)
-        player = self.save.header.player_name
-        messages = [{"role": "system", "content": system_prompt(self.spoiler_level, player)},
-                    {"role": "user", "content": render("recap.txt", evidence=evidence, player=player)}]
-        guard = StreamGuard(set(sources), self.blocked_names("", ev))
-        stats = StreamStats()
-        parts: list[str] = []
-        for piece in guard.filter(self.llm.stream(messages, temperature=0.6, max_tokens=500, stats=stats)):
+        self._need_model()
+        guard, stats, parts = StreamGuard(self.blocked_names("", ev)), StreamStats(), []
+        for piece in guard.filter(self.local.stream(build_messages(RECAP_ASK, ev, self.spoiler_level, []),
+                                                    max_tokens=400, stats=stats)):
             parts.append(piece)
             yield piece
         text = "".join(parts).strip()

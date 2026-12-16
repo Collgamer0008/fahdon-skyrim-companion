@@ -1,12 +1,15 @@
 """Fahdon's memory of earlier talk: a rolling window of recent exchanges + compact, verified notes.
 
 How it works (design agreed with the user; see eval/reports or the project notes):
-  - The model sees the last WINDOW exchanges word for word (local_prompt.HISTORY_TURNS_LOCAL).
+  - The model sees the last WINDOW exchanges word for word (prompting/messages.HISTORY_TURNS).
   - When BATCH exchanges have fallen out of that window, a background job turns them into short notes
     ("The player named their horse Shadowmere Jr.") and drops them from the window store.
   - Notes are written by Groq, or, when Groq is unavailable, by the local model with its fine-tune switched OFF
     (plain Qwen3-4B, constrained to JSON). Every note is CHECKED against the lines it came from: names and
     numbers must appear there, and most of its content words too; anything else is thrown away.
+  - Being SAID doesn't make it true: Fahdon gets lore and the player's journey wrong sometimes, and a note would turn
+    that mistake into a memory. So a note about the player must be backed by the player's own lines, and a note about
+    Fahdon is kept only if it is a promise or something he said he didn't know (worth_keeping).
   - Notes are append-only (never re-summarised, so errors can't compound). Over the size cap, the oldest notes
     of the least important kinds go first; promises, names and decisions stay longest.
   - Everything persists per character (%LOCALAPPDATA%/LLMCompanion/memory/<name>.json), so he remembers across
@@ -27,7 +30,7 @@ def memory_root() -> Path:
     override = os.environ.get("FAHDON_MEMORY_DIR")
     return Path(override) if override else Path(os.environ.get("LOCALAPPDATA", Path.home())) / "LLMCompanion" / "memory"
 
-WINDOW = 12             # exchanges kept word for word (= what the local prompt shows)
+WINDOW = 12             # exchanges kept word for word (= what the prompt shows)
 BATCH = 4               # compact once this many exchanges have fallen out of the window
 MAX_BACKLOG = 24        # if compaction keeps failing, never keep more than this beyond the window
 NOTES_CHARS = 1500      # ~400 tokens of notes in the prompt
@@ -58,13 +61,17 @@ From the NEW lines only, write the notes worth remembering in later talks:
 - decision: a choice the player made (a side, a guild, a target)
 - player: something the player said about themselves or their character
 - unknown: something Fahdon said he didn't know
-- joke: a running joke
-- other: anything else clearly worth remembering
+- joke: a running joke the player started
+- other: anything else the player said that is clearly worth remembering
 Rules:
 - one short sentence per note, starting with "The player" or "Fahdon"
 - call the player "the player" or "they", never "he" or "she" (you don't know their gender)
 - keep the player's own tense: "I'm going to" -> "plans to", "I'm joining" -> "is joining"; don't turn plans into done deeds
 - copy names and numbers exactly as written; refs = the exchange numbers the note comes from
+- Fahdon can be wrong. Never note what he claims about himself, the world, its people or the player's journey. The
+  only notes about Fahdon are his promises and what he said he didn't know
+- a promise by Fahdon counts only if he can keep it by talking (warn, remind, tell, stay silent), not deeds in the
+  world (send someone, fetch something, investigate)
 - never quote Fahdon's lines; never note greetings, weather, jokes in passing, "ok"/"lol", or questions alone
 - don't miss: names the player gave, promises by either of them, the player's choices and plans, facts about
   the player, things Fahdon said he didn't know
@@ -92,6 +99,7 @@ def _stem(w: str) -> str:
 
 def verify(note: str, source: str) -> bool:
     """Is every name/number in the note in the source lines, and are most of its content words there too?"""
+    note = re.sub(r"\b([Pp]layer|[Ff]ahdon)['’]s\b", r"\1", note)        # "The player's horse": not a content word
     src = source.lower()
     for i, tok in enumerate(_CAP_OR_NUM.findall(note)):
         t = tok.lower().strip(".,")
@@ -104,6 +112,30 @@ def verify(note: str, source: str) -> bool:
         return False
     stems = {_stem(w) for w in _WORD.findall(src)}
     return sum(_stem(w) in stems for w in content) / len(content) >= 0.6
+
+
+_PROMISES = re.compile(r"\b(promis\w*|swore|swears?|vow\w*|agree[sd]?|offer\w*|will|would)\b")
+_UNKNOWNS = re.compile(r"\b(not know|didn't know|doesn't know|never knew|not sure|unsure|no idea|not remember|"
+                       r"didn't remember|doesn't remember|couldn't (say|tell|remember))\b")
+
+
+def worth_keeping(text: str, kind: str) -> bool:
+    """May this note be kept at all? Notes are about the player; about Fahdon only promises and things he didn't
+    know, never his claims ("Fahdon claims Hermaeus Mora is dead"), which would come back to him as true."""
+    low = text.lower().replace("’", "'")
+    if low.startswith(("the player", "player")):
+        return True
+    return low.startswith("fahdon") and bool((kind == "promise" and _PROMISES.search(low)) or
+                                             (kind == "unknown" and _UNKNOWNS.search(low)))
+
+
+def supported(text: str, kind: str, exchanges: list[dict]) -> bool:
+    """worth_keeping + verify against the right speaker: the player's own lines for a note about the player."""
+    if not worth_keeping(text, kind):
+        return False
+    if text.lower().startswith("fahdon"):
+        return verify(text, "\n".join(f"{r['q']}\n{r['a']}" for r in exchanges))
+    return verify(text, "\n".join(r["q"] for r in exchanges))
 
 
 def _similar(a: str, b: str) -> bool:
@@ -144,7 +176,9 @@ class Memory:
             return
         self.next_no = int(d.get("next_no", 1))
         self.recent = [r for r in d.get("recent", []) if isinstance(r, dict) and "q" in r and "a" in r]
-        self.notes = [n for n in d.get("notes", []) if isinstance(n, dict) and n.get("text")]
+        # also drops notes saved before worth_keeping existed
+        self.notes = [n for n in d.get("notes", []) if isinstance(n, dict) and n.get("text")
+                      and worth_keeping(n["text"], n.get("kind", "other"))]
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -232,13 +266,12 @@ class Memory:
                     del self.recent[:len(self.recent) - WINDOW - MAX_BACKLOG]
                     self._save()
                 return -1
-            source = "\n".join(f"{r['q']}\n{r['a']}" for r in spill)
             nos = {r["no"] for r in spill}
             added = 0
             for n in data.get("notes") or []:
                 text = re.sub(r"\s+", " ", str(n.get("text", ""))).strip()
                 kind = n.get("kind") if n.get("kind") in KINDS else "other"
-                if not text or len(text) > 220 or not verify(text, source):
+                if not text or len(text) > 220 or not supported(text, kind, spill):
                     continue
                 if any(_similar(text, m["text"]) for m in self.notes):
                     continue

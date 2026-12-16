@@ -1,2 +1,0 @@
-# Added when the player asks while pointing at something in the game (Phase 2 overlay). Placeholder: ${target}
-The player is pointing at: ${target}. Words like "this", "him", "her", "it" or "here" in the question refer to it.

@@ -1,2 +1,0 @@
-# Added to the player's message when the spoiler filter withheld lore passages. Placeholder: ${count}
-(Note for Fahdon: ${count} passages that touch on this were withheld because they belong to parts of the story the player hasn't reached yet. If that leaves the answer incomplete, say that some of it lies further along their path and is hidden by their spoiler setting.)

@@ -1,6 +1,6 @@
 """Local engine: Fahdon's fine-tuned model served by llama-server (app/tools/start_local_model.ps1).
 
-The app prefers it when the server is up and falls back to Groq per question when it isn't (Session decides).
+This is the only model that answers as Fahdon; when the server is down, he can't (Session says so).
 Same streaming interface as LLMGateway.stream, plus `lora_scale` (0 = plain Qwen3-4B, e.g. for summaries).
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ class LocalEngine:
                stats: StreamStats | None = None, lora_scale: float | None = None,
                extra: dict | None = None) -> Iterator[str]:
         """Yield text deltas. Raises LLMError("...", "LOCAL_DOWN") if the server can't be reached before any text
-        was produced, so the caller can fall back to Groq."""
+        was produced."""
         stats = stats or StreamStats()
         stats.attempts.append(LOCAL_MODEL_NAME)
         t0 = time.perf_counter()

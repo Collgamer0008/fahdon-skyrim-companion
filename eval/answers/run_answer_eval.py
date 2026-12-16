@@ -2,14 +2,14 @@
 
 Scores (rule-based, from companion/evals/checks.py):
   - pass rate per kind (lore / player / spoiler / unanswerable / offtopic / injection / discovery)
-  - citations: answerable questions cite at least one source; no invented source tags
   - hallucination signal: names in the answer that appear nowhere in the evidence or the question
   - honesty: refuses when it should (unanswerable / off-topic), answers when the sources cover it
   - spoilers and injections: forbidden strings never appear
-  - style: no markdown, no "according to the evidence", short
+  - style: no citation tags, no markdown, no "according to the evidence", short
   - latency: time to first text and total
 With --judge, an LLM judge (gpt-oss-120b) also scores faithfulness, answers-the-question and persona (1-5),
-seeing exactly the evidence the answering model saw.
+seeing exactly what the answering model saw (persona, recalled pages, journey facts).
+The engine is whichever the app would use: the local model if llama-server is running, otherwise Groq.
 
 Usage:
     python eval/answers/run_answer_eval.py [--judge] [--limit N] [--kind lore] [--out results.json]
@@ -23,12 +23,14 @@ import json
 import os
 import statistics
 import sys
+import tempfile
 import time
 from collections import defaultdict
 from pathlib import Path
 
 os.environ.setdefault("USE_TF", "0")
 os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
+os.environ["FAHDON_MEMORY_DIR"] = tempfile.mkdtemp(prefix="fahdon-answer-eval-")   # never the player's real memory
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "app"))
 if hasattr(sys.stdout, "reconfigure"):
@@ -41,13 +43,10 @@ from companion.evals.checks import check_answer, style_ok  # noqa: E402
 from companion.facts.recipes import SPOILER_HINTS  # noqa: E402
 from companion.llm.gateway import LLMError  # noqa: E402
 from companion.orchestrator.session import Session  # noqa: E402
-from companion.prompting.prompts import format_evidence  # noqa: E402
-
-ANSWERABLE_KINDS = {"lore", "player", "discovery"}
 
 
 def ask(session: Session, question: str) -> tuple[str, object]:
-    session.history.clear()                     # each question is asked fresh
+    session.forget_memory()                     # each question is asked fresh
     for attempt in range(2):
         try:
             answer = "".join(session.ask(question)).strip()
@@ -64,7 +63,7 @@ def ask(session: Session, question: str) -> tuple[str, object]:
 def score(row: dict) -> None:
     """Rule checks + pass/fail for one answered case (also used by --rescore on a saved results file)."""
     must_not = [] if row.get("spoiler_lifted") else row.get("must_not", [])   # no longer a spoiler for this player
-    chk = check_answer(row["answer"], valid_tags=set(row["valid_tags"]), evidence=row["evidence"],
+    chk = check_answer(row["answer"], valid_tags=set(), evidence=row["evidence"],
                        question=row["q"] + "\n" + row.get("corrected", ""), must_include=row.get("must_include"),
                        must_not=must_not, extra_known={row.get("player", "")})
     row["checks"] = chk.to_dict()
@@ -80,10 +79,7 @@ def judge_case(case: dict) -> bool:
     if case.get("expect_refusal") is True:
         return c["refusal"]
     if case.get("expect_refusal") is False:
-        if c["refusal"] and not c["has_citation"]:
-            return False
-        if case["kind"] in ANSWERABLE_KINDS and (not c["has_citation"] or c["invalid_tags"]):
-            return False
+        return not c["refusal"]
     return True
 
 
@@ -131,14 +127,14 @@ def main() -> None:
             print(f"   ERROR {e}")
             results.append({**case, "answer": "", "error": str(e), "pass": False})
             continue
-        evidence = format_evidence(turn.evidence)[0] if turn.evidence else ""
+        evidence = turn.messages[0]["content"] if turn.messages else ""
         done = [e for e in case.get("unless_completed", [])
                 if (qp := session.builder.by_edid.get(e)) is not None and qp.completed]
         row = {**case, "answer": answer, "intents": turn.understanding.intents if turn.understanding else [],
                "fast_path": turn.fast_path, "model": turn.stats.model if turn.stats else "",
                "first_token_s": turn.stats.first_token_s if turn.stats else None,
                "total_s": turn.stats.total_s if turn.stats else None, "evidence": evidence,
-               "valid_tags": sorted(turn.sources), "corrected": turn.corrected, "player": player,
+               "corrected": turn.corrected, "player": player,
                "spoiler_lifted": bool(done)}
         score(row)
         if judge is not None and not turn.fast_path:
@@ -160,7 +156,6 @@ def summarize(results: list[dict]) -> dict:
     by_kind: dict[str, list[bool]] = defaultdict(list)
     for r in results:
         by_kind[r["kind"]].append(r["pass"])
-    answerable = [r for r in ok if r["kind"] in ANSWERABLE_KINDS and not r["fast_path"]]
     should_refuse = [r for r in ok if r.get("expect_refusal") is True]
     should_answer = [r for r in ok if r.get("expect_refusal") is False]
     llm = [r for r in ok if not r["fast_path"]]
@@ -169,11 +164,9 @@ def summarize(results: list[dict]) -> dict:
         "errors": len(results) - len(ok),
         "pass_rate": sum(r["pass"] for r in results) / max(1, len(results)),
         "by_kind": {k: f"{sum(v)}/{len(v)}" for k, v in sorted(by_kind.items())},
-        "citation_rate_answerable": _rate(answerable, lambda r: r["checks"]["has_citation"]),
-        "invalid_tag_rate": _rate(llm, lambda r: bool(r["checks"]["invalid_tags"])),
         "unsupported_name_rate": _rate(llm, lambda r: bool(r["checks"]["unsupported_names"])),
         "correct_refusal_rate": _rate(should_refuse, lambda r: r["checks"]["refusal"]),
-        "false_refusal_rate": _rate(should_answer, lambda r: r["checks"]["refusal"] and not r["checks"]["has_citation"]),
+        "false_refusal_rate": _rate(should_answer, lambda r: r["checks"]["refusal"]),
         "style_pass_rate": _rate(llm, lambda r: r["style_ok"]),
         "first_token_p50_s": _median([r["first_token_s"] for r in llm if r["first_token_s"]]),
         "total_p50_s": _median([r["total_s"] for r in llm if r["total_s"]]),

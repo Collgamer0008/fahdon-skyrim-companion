@@ -126,6 +126,7 @@ def test_router_follow_ups_but_not_after_greetings():
 
 
 def test_journal_timeline_follows_one_character_through_all_saves(tmp_path):
+    from companion.journal.diff import is_successor
     from companion.journal.journal import Journal
     from companion.world.store import WorldStore
     save = read_save(LATEST)
@@ -136,7 +137,10 @@ def test_journal_timeline_follows_one_character_through_all_saves(tmp_path):
     mine = [s for s in snaps if s.character_id == "1DFDFBFB"]
     newest = max(mine, key=lambda s: s.play_seconds).file
     entries = j.timeline(newest, snaps)
-    assert len(entries) == len(mine)                             # every Zjokovik save, not the "Prisoner" one
+    used = {e.save.file for e in entries}                        # every Zjokovik save, not the "Prisoner" one...
+    for left_out in (s for s in mine if s.file not in used):     # ...except branches abandoned by loading an older save
+        assert any(e.save.play_seconds >= left_out.play_seconds and not is_successor(left_out, e.save)
+                   for e in entries), left_out.file
     assert {e.save.character_id for e in entries} == {"1DFDFBFB"}
     texts = [ev.text for e in entries for ev in e.events]
     assert 'Completed "Tending the Flames"' in texts           # Bards College, Feb 2025

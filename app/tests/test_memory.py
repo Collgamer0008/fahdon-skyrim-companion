@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from companion.memory import BATCH, NOTES_CHARS, WINDOW, Memory, verify  # noqa: E402
+from companion.memory import BATCH, NOTES_CHARS, WINDOW, Memory, supported, verify, worth_keeping  # noqa: E402
 
 SRC = ("lets call my horse Shadowmere Jr\nA fine name. He'll outlive us both, at that price.\n"
        "i'm siding with the empire\nThen the Empire it is. I won't pretend I'd have chosen it.\n"
@@ -85,3 +85,32 @@ def test_prune_drops_least_important_oldest_first(tmp_path):
 def test_forget_command_in_session_is_recognised():
     from companion.orchestrator.session import FORGET_COMMANDS
     assert "/forget" in FORGET_COMMANDS
+
+
+# ---- his own mistakes must not become memories (found in real play, 2026-12-16) ----
+def test_fahdons_claims_are_never_kept():
+    for text, kind in [("Fahdon claims Hermaeus Mora is dead.", "other"),
+                       ("Fahdon identifies the amulet as the Gauldur Amulet located in Saarthal.", "other"),
+                       ("Fahdon notes the player was last saved at Raven Rock Mine, level 31.", "other"),
+                       ("Fahdon describes himself as half-human, a scholar.", "player"),
+                       ("Fahdon plans to find the amulet before the reavers get close.", "promise"),
+                       ("Hermaeus Mora is dead.", "other")]:
+        assert not worth_keeping(text, kind), text
+    assert worth_keeping("Fahdon promised to warn the player about spider webs.", "promise")
+    assert worth_keeping("Fahdon did not know the last Dwemer king's name.", "unknown")
+
+
+def test_a_note_about_the_player_needs_the_players_own_words():
+    said_by_him = [{"q": "where was i", "a": "You sided with the Empire, and you still owe Saarthal a visit."}]
+    said_by_player = [{"q": "i sided with the empire btw", "a": "Then the Empire it is."}]
+    assert not supported("The player sided with the Empire.", "decision", said_by_him)
+    assert supported("The player sided with the Empire.", "decision", said_by_player)
+    assert supported("The player's character is called Brynja.", "name",
+                     [{"q": "my characters name is brynja btw", "a": "Brynja. A good Nord name."}])
+
+
+def test_wrong_notes_from_before_are_dropped_on_load(tmp_path):
+    (tmp_path / "Hilde.json").write_text(json.dumps({"version": 1, "next_no": 9, "recent": [], "notes": [
+        {"text": "Fahdon claims Hermaeus Mora is dead.", "kind": "other"},
+        {"text": "The player named their sword Gutripper.", "kind": "name"}]}), encoding="utf-8")
+    assert Memory("Hilde", None, root=tmp_path).note_texts() == ["The player named their sword Gutripper."]

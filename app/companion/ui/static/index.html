@@ -16,18 +16,19 @@
     <div class="rule"></div>
     <div id="setup-game" class="setup-row"></div>
     <div class="setup-row">
-      <h3>Groq API key</h3>
-      <p>Fahdon thinks with a free cloud model from Groq. Create a key at
+      <h3>Groq API key (optional)</h3>
+      <p>Fahdon answers with his own model on this PC. A free Groq key adds voice mode (hold V in game) and more
+        accurate memory notes. Create one at
         <span class="link" data-href="https://console.groq.com/keys">console.groq.com/keys</span> and paste it here.
         It is stored in Windows Credential Manager, never in a file.</p>
       <div class="inline">
         <input id="key-input" type="password" placeholder="gsk_…" autocomplete="off" spellcheck="false">
         <button id="key-save" class="btn">Save key</button>
+        <button id="key-skip" class="btn hidden">Skip</button>
       </div>
       <p id="key-msg" class="msg"></p>
-      <p class="fine">Privacy: to answer a question, Fahdon sends Groq the question and a short set of facts and
-        passages chosen for it. In voice mode (hold V in game) the recording of your question is sent to Groq to be
-        turned into text. Your save files never leave your PC.</p>
+      <p class="fine">Privacy: his answers are written on your PC. With a key, Groq gets the recording of your question in voice
+        mode, and older parts of your talks to turn into short notes. Your save files never leave your PC.</p>
     </div>
   </div>
 </section>

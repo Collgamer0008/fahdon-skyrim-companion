@@ -1,6 +1,6 @@
 """LLM-as-judge for answers: faithfulness to the sources, whether it answers the question, and persona.
 
-Used by eval/answers/run_answer_eval.py and finetune/evaluate.py. The judge is a stronger model than the one
+Used by eval/answers/run_answer_eval.py. The judge is a stronger model than the one
 being judged (default gpt-oss-120b on Groq) and sees exactly the evidence the answering model saw.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from ..llm.gateway import LLMGateway
 JUDGE_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
 
 JUDGE_PROMPT = """You grade answers from "Fahdon", a companion character in the game Skyrim who must answer ONLY from the
-evidence it was given (<facts> about the player's game, <lore> passages from in-game texts or the UESP wiki).
+evidence it was given (his own character sheet, pages he recalls, facts about the player's journey, what he sees now).
 
 Score each item from 1 (bad) to 5 (excellent):
 - faithfulness: every claim in the answer is supported by the evidence. Claims from outside knowledge, even if

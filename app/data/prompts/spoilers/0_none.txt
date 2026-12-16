@@ -1,2 +1,0 @@
-# Spoiler level 0 - NONE. Inserted into system.txt as rule 7.
-Spoiler level NONE: talk only about what the player has already done, seen or been told. Do not say or hint at what comes next, beyond repeating the current objectives that appear in <facts>.

@@ -155,9 +155,6 @@ def create_app(state: AppState) -> FastAPI:
     def load(payload: dict):
         if not state.env:
             raise HTTPException(400, "Skyrim was not found.")
-        if not get_api_key() and not _LOCAL_PROBE.available(force=True):
-            raise HTTPException(400, "Start the local model (app/tools/start_local_model.ps1) or add your Groq key "
-                                     "first.")
         if state.loading:
             return {"ok": True}
         file = payload.get("file")
@@ -179,16 +176,15 @@ def create_app(state: AppState) -> FastAPI:
         return {"ok": True}
 
     # ---- talking ---------------------------------------------------------------------------
-    def _stream(make: callable, s: Session, with_sources: bool) -> Iterator[dict]:
+    def _stream(make: callable, s: Session, with_info: bool) -> Iterator[dict]:
         with state.lock:
             try:
                 for piece in make():
                     yield {"delta": piece}
                 done: dict = {"done": True}
-                if with_sources and s.last:
+                if with_info and s.last:
                     t = s.last
-                    done.update(fast=t.fast_path, sources={tag: t.sources.get(tag, "") for tag in t.cited},
-                                model=t.stats.model if t.stats else None)
+                    done.update(fast=t.fast_path, model=t.stats.model if t.stats else None)
                 yield done
             except LLMError as e:
                 yield {"error": e.code, "message": str(e)}
@@ -308,11 +304,14 @@ def create_app(state: AppState) -> FastAPI:
             return _ndjson(iter([{"error": "EMPTY", "message": "I didn't hear anything. Hold V while you speak."}]))
         target = dict(state.target) if state.target else None
         scene = dict(state.scene) if state.scene else None
+        if s.groq is None:
+            return _ndjson(iter([{"error": "NO_KEY", "message": "Voice needs a Groq key (add one in the Fahdon app). "
+                                                                "Typing works without it."}]))
         hint = _voice_hint(s, target, scene)
 
         def run() -> Iterator[dict]:
             try:
-                heard = s.llm.transcribe(wav, hint)
+                heard = s.groq.transcribe(wav, hint)
             except LLMError as e:
                 yield {"error": e.code, "message": "I couldn't make out what you said. Try again?"
                        if e.code == "HTTP" else str(e)}

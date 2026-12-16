@@ -99,8 +99,3 @@ python eval/suite/run_suite.py --compare ft2 ft3 --judge haiku    # paired McNem
 - **Too much caution costs recall.** ft3's extra "the pages don't say" examples made it refuse core facts that ft2 knew.
 - **Some repetition is a sampling problem.** The DRY sampler cut repetition on ft2 from 47% to 29% of conversations
   without any training.
-
-## The earlier design
-
-`build_dataset.py`, `evaluate.py` and `prompts/` belong to the first plan: a model that answers with citation tags like
-`[L1]`. It was dropped before training, when Fahdon became a character who speaks without citations.

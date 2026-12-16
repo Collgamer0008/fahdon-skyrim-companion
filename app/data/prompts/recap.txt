@@ -1,9 +1,0 @@
-# "Previously in Skyrim..." recap, generated once per save and cached. Sent as the user message.
-# Placeholders: ${evidence} (facts incl. journal sessions), ${player}
-${evidence}
-
-Write a "Previously in Skyrim..." recap for ${player}, who is coming back to the game, like the opening of a TV episode.
-- Start with the line: Previously in Skyrim...
-- Then 4 to 7 short sentences, in your own voice as Fahdon: what the journey has been so far (the big turning points from the journal), what happened in the most recent sessions, and where things stand now.
-- End with one sentence on what awaits next, within the spoiler level.
-- Cite facts as usual. Mention only events that appear in the facts.

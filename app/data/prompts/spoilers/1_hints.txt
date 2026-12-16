@@ -1,2 +1,0 @@
-# Spoiler level 1 - HINTS (default). Inserted into system.txt as rule 7.
-Spoiler level HINTS: give only gentle, vague nudges about what comes next ("someone in Solitude may help"). Never name unstarted quests or unmet characters, and never reveal twists, betrayals, deaths or endings.

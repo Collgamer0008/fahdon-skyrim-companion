@@ -1,4 +1,6 @@
-"""LLM gateway: OpenAI-compatible streaming chat with retries and model fallback (Groq by default)."""
+"""Groq client (OpenAI-compatible): streaming chat with retries and model fallback, and speech-to-text.
+
+Groq never answers as Fahdon. The app uses it for voice transcription and memory notes; the evals use it as a judge."""
 from __future__ import annotations
 
 import json

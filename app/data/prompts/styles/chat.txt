@@ -1,2 +1,0 @@
-# Style for the in-game chat window (F7). Added to the player's message.
-The player opened the chat window in the game to talk with you. Answer the question directly and conversationally; a little more detail is welcome if they ask for it, but keep it to a few sentences.

@@ -64,6 +64,9 @@ class Journal:
                         "data TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS recap(file TEXT, spoiler INTEGER, model TEXT, text TEXT, "
                         "PRIMARY KEY(file, spoiler))")
+        # recaps from the time Groq also answered as Fahdon: drop them so he tells them again himself
+        self.db.execute("DELETE FROM recap WHERE model NOT LIKE 'local:%'")
+        self.db.commit()
 
     # ---- snapshots ------------------------------------------------------------------
     def refresh(self, progress=lambda m: None) -> list[Snapshot]:

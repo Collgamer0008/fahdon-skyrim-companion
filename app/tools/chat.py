@@ -3,7 +3,7 @@
 Usage:
     python tools/chat.py [save.ess]
 
-Commands:  /recap [new]   /spoiler 0-3   /sources   /debug   /help   /quit
+Commands:  /recap [new]   /spoiler 0-3   /debug   /help   /quit
 """
 from __future__ import annotations
 
@@ -24,15 +24,6 @@ from companion.orchestrator.session import HELP_TEXT, Session  # noqa: E402
 GOLD = "\033[38;5;179m"
 DIM = "\033[2m"
 RESET = "\033[0m"
-
-
-def show_sources(s: Session) -> None:
-    t = s.last
-    if not t or t.fast_path:
-        print(f"{DIM}(answered directly from your save){RESET}")
-        return
-    for tag in t.cited:
-        print(f"{DIM}  [{tag}] {t.sources.get(tag, '?')}{RESET}")
 
 
 def show_debug(s: Session) -> None:
@@ -74,7 +65,7 @@ def main(argv: list[str]) -> None:
         if q in ("/quit", "/exit"):
             return
         if q == "/help":
-            print(HELP_TEXT + "\nCommands: /recap (\"Previously in Skyrim...\", /recap new to rewrite it), /spoiler 0-3 (none, hints, directions, full), /sources, /debug, /quit")
+            print(HELP_TEXT + "\nCommands: /recap (\"Previously in Skyrim...\", /recap new to rewrite it), /spoiler 0-3 (none, hints, directions, full), /debug, /quit")
             continue
         if q.startswith("/spoiler"):
             try:
@@ -82,9 +73,6 @@ def main(argv: list[str]) -> None:
                 print(f"{DIM}Spoiler level: {SPOILER_NAMES[s.spoiler_level]}{RESET}")
             except (IndexError, ValueError, KeyError):
                 print("Usage: /spoiler 0|1|2|3")
-            continue
-        if q == "/sources":
-            show_sources(s)
             continue
         if q == "/debug":
             show_debug(s)

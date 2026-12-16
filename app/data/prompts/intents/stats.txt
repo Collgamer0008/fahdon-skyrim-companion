@@ -1,2 +1,0 @@
-# STATS - numbers from the save ("how many dragons...", "how much gold...").
-Give the numbers exactly as they appear in the facts, never rounded or estimated. A short, friendly remark about them is welcome. If the number the player asked about isn't in the facts, say so.
