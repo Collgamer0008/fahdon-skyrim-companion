@@ -32,7 +32,8 @@ def show_debug(s: Session) -> None:
         return
     u = t.understanding
     print(f"{DIM}intents={u.intents} entities={[(e.entity.name, e.entity.kind) for e in u.entities]} "
-          f"questlines={u.questline_types} context={u.resolved_from_context}")
+          f"questlines={u.questline_types} context={u.resolved_from_context} story={u.story}")
+    print(f"sorted by {u.sorted_by}: " + ", ".join(f"{k} {v:.2f}" for k, v in list(u.scores.items())[:4]))
     print(f"timings={ {k: round(v, 1) for k, v in t.timings.items()} }")
     if t.stats:
         print(f"model={t.stats.model} first_token={t.stats.first_token_s and round(t.stats.first_token_s, 2)}s "

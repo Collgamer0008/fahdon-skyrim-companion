@@ -45,7 +45,7 @@ python eval/suite/run_suite.py --compare <runA> <runB> --judge haiku
 `Session.ask` in `app/companion/orchestrator/session.py` is the hub for the window, the terminal chat, the game overlay
 and the phone:
 
-speller → `nlu/router.py` (intents + linked entities) → `facts/recipes.py` `EvidenceBuilder` (facts from the save,
+speller → `nlu/router.py` (Jev or local: intents + linked entities) → `facts/recipes.py` `EvidenceBuilder` (facts from the save,
 lore passages, quest walkthrough, live scene) → prompt → local model → `guards/streaming.py` (blocks sentences
 naming unstarted story quests, strips stray tags) → `memory.py`.
 
@@ -65,6 +65,26 @@ out the system prompt around the persona in `character/system_prompt.txt`. He do
 layout, so changing it (or `character/system_prompt.txt`) puts the app out of step with the trained model and makes
 earlier eval results incomparable.
 
+Questions are sorted by Jev (`nlu/jev.py`, TypeSafe's hosted model). The author approved sending it the question and the
+previous one, and new memory notes with the player's lines behind them; don't add anything else. Without a key, or when it fails, the local router decides: `bge-small` similarity to
+`app/data/intents.yaml`, rules, and a second opinion from the local model (`nlu/judge.py`: fine-tune off, one label,
+~0.1 s). Both pick from the 14 `LABELS` in `judge.py` and both misjudge stories, so `Router._story` and `_sort_by` correct
+them. `eval/router/cases.yaml` is too tidy to show real problems: test with messy wording and follow-ups
+(`eval/router/compare_jev.py`). `app/tests/conftest.py` switches Jev off for the tests.
+
+"Tell me my whole story" questions (`Understanding.story`) and the recap take another path: `EvidenceBuilder.story_facts`
+lists the storyline's quests in order, and `orchestrator/story.py` has the model tell them two or three at a time,
+continuing its own text, with each part checked by `faults()`; after three failed tries `from_journal()` is used instead.
+The closing "your next step" sentences come from code because the model told unfinished quests as done.
+
+"Where was I", "what's next" and "how many" answers are written by code (`Evidence.lead`, from `orchestrator/lead.py` and
+`EvidenceBuilder.stats`). The model continues from that text as an assistant prefill, and `remark_from()` drops any remark
+that names or counts something. Prefer this pattern over prompting when an answer must be right.
+
+`guards/habits.py` cuts stock phrases he used in the last six answers, also from the history in the prompt. UESP pages
+tagged as Skyrim events are hidden below full spoilers; `_who_is()` gives only the event-free opening for people the player
+has met, so don't bypass `lore_allowed`.
+
 ### Game data and save
 
 - `formats/` parses saves (`.ess`), plugins, archives and string tables. `world/store.py` turns the player's install
@@ -77,8 +97,11 @@ earlier eval results incomparable.
 ### Memory
 
 `memory.py` keeps 12 exchanges word for word and compacts older ones into append-only notes, written by Groq first with
-the local base model (LoRA off) as fallback. Every note is checked in code (`supported`): a note about the player must be
-backed by the player's own lines, and a note about Fahdon is kept only if it is a promise or something he didn't know.
+the local base model (LoRA off) as fallback. A new note is kept if Jev says
+the player's own lines back it and it will matter later (`Jev.worth_remembering`); code always checks its names and numbers
+(`names_backed`). When Jev can't answer, `supported()` and `useful()` decide; they compare words, so they also drop many
+true notes told in other words. A note about Fahdon is kept only if it is a promise he can keep by talking, and code checks
+that promise so his replies aren't sent to Jev.
 His claims are never kept, because he gets things wrong and a note would come back to him as true. `/forget` clears
 memory but not `memory/transcripts/*.jsonl`, the full log of real conversations. Tests must set `FAHDON_MEMORY_DIR` or
 pass `root=` so they never touch real memory.
@@ -118,7 +141,7 @@ API-key and remote-settings endpoints. Keep new desktop-only endpoints blocked t
   game can't see files written there, which is why `ipc.json` is in Documents.
 - **The GitHub repository is public.** Anything containing game text or save details stays git-ignored: eval results,
   suite F, `finetune/data/fahdon_v*`, save fixtures. Check this before adding new generated files.
-- The Groq key is in Windows Credential Manager; `ANTHROPIC_API_KEY` is in `.env`.
+- The Groq key is in Windows Credential Manager; `ANTHROPIC_API_KEY` and `TYPESAFE_API_KEY` are in `.env`.
 - UESP content comes from its official dump (`app/tools/export_uesp.py`, `build_uesp_pack.py`, `build_guide_pack.py`).
   Never scrape the site.
 - `plan.md` and `technical-design.md` are mostly the original design from before the code. Trust the code, `README.md`

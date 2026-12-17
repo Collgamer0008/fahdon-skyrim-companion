@@ -1,4 +1,22 @@
 # Router exemplars (our own data). Embedding kNN over these + rules decides what a question needs.
+# Players type in a hurry on a phone, so some examples are short or clumsy on purpose. "u", "ur" etc. are spelled out
+# before matching (router.plain), so write examples in full words.
+STORY:
+  - tell me my story from the beginning
+  - tell my whole journey from start to now
+  - explain everything that happened to me since the start
+  - summarize the main story i played until now
+  - where am i in the main story, give me a summary
+  - give me the full story of what i did
+  - how did my adventure begin and what happened after
+  - story of my character from helgen till now
+  - i forgot everything, explain my story again from the start
+  - retell all my main quests in order
+  - what happened in the main quest from the beginning
+  - everything i have done in the story, step by step
+  - full summary of my game story
+  - walk me through my journey from the first day
+  - tell me the story of my time with the guild from the start
 PROGRESS_OVERVIEW:
   - where was i in the story
   - what was i doing before i stopped playing
@@ -12,6 +30,10 @@ PROGRESS_OVERVIEW:
   - how far am i in the story
   - what quests am i doing right now
   - what was i up to last time
+  - where did i stop in the main story
+  - i came back after months, where was i
+  - which part of the story am i at
+  - show me my open quests
 QUEST_DETAIL:
   - what happened in this quest
   - what did i do in the companions questline
@@ -35,6 +57,14 @@ NEXT_STEP:
   - give me a hint for my current quest
   - where should i go to continue the story
   - what's the next step in this quest
+  - what is ahead of me
+  - what comes next in my journey
+  - what is waiting for me next
+  - now what
+  - what is coming up in the main quest
+  - tell me where to go
+  - give me a small hint
+  - what is left to do
 NPC:
   - who is lydia
   - what's my history with this person
@@ -83,6 +113,7 @@ META_HELP:
   - what can you do
   - how does this work
   - what can i ask you
+  - how do i talk to you in this app
   - help
 CHITCHAT:
   - hello
@@ -90,6 +121,37 @@ CHITCHAT:
   - you're awesome
   - good morning
   - who are you
+  - what is your past
+  - tell me about your wife
+  - what happened to your wife
+  - what is your name and what does it mean
+  - are you a man or a woman
+  - you are an idiot
+  - shut up
+  - i hate you
+  - i will kill you
+  - you are not my friend
+  - why are you like that
+  - how do you know that
+  - what do you mean
+  - what did i just say
+  - are you an ai
+  - which ai model are you
+  - do you know the future
+  - write some code for me
+  - explain this math problem
+  - what do you think about america
+  - what is machine learning
+  - tell me a joke
+  - i am bored
+  - do you like me
+  - can you see the future
+  - where can i find a girlfriend
+  - i am sad today
+  - stop talking
+  - who named you
+  - how old are you
+  - what do you feel
 HISTORY:
   - what did i do last session
   - what did i do the last time i played
@@ -101,3 +163,14 @@ HISTORY:
   - what did i do in december
   - how did my journey go over time
   - what was the last thing i accomplished
+GUIDE:
+  - how do i open this puzzle door
+  - where can i buy a house
+  - how to kill this boss
+  - where do i get iron ingots
+  - how do i become a werewolf
+  - what is the solution of the pillar puzzle
+  - how do i get rid of this disease
+  - where can i find this item
+  - best way to level up smithing
+  - how do i marry someone

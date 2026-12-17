@@ -92,6 +92,7 @@ class StorylinePosition:
     current: QuestProgress | None
     finished: bool
     started: bool
+    chapters: list[QuestProgress] = field(default_factory=list)     # quests the player has started, in story order
 
 
 @dataclass
@@ -173,5 +174,6 @@ def _storylines(report: ProgressReport) -> list[StorylinePosition]:
                 seen_branch = True
             step += 1
         finished = last == len(steps) - 1 and current.completed
-        out.append(StorylinePosition(key, spec["title"], step, total, current, finished, True))
+        out.append(StorylinePosition(key, spec["title"], step, total, current, finished, True,
+                                     [progress[i] for i in touched]))
     return out

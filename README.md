@@ -12,7 +12,8 @@ answers from **your own save file** and **the game's own texts**:
 It's built for players coming back after a long break who have forgotten everything. Fahdon answers from sources
 it has looked up and is meant to say so when they don't cover a question. How often he actually does is measured below.
 
-He runs on a **fine-tuned Qwen3-4B on your own GPU**. No cloud model ever answers for him.
+He runs on a **fine-tuned Qwen3-4B on your own GPU**. No cloud model ever answers for him; an optional one
+(Jev) only works out what kind of question you asked and which memory notes are worth keeping.
 
 > Status: working end to end in the app, in game (overlay and voice) and from a phone. The third fine-tune of the local
 > model is trained, evaluated and in use. It isn't packaged for other players yet; see [Known issues](#known-issues).
@@ -50,11 +51,24 @@ He runs on a **fine-tuned Qwen3-4B on your own GPU**. No cloud model ever answer
   per source. Passages are filtered by the player's quest progress so answers don't spoil the story.
 - **One local model:** every answer comes from the fine-tuned Qwen3-4B in `llama-server`, given the prompt layout it
   was trained on: persona, memory notes, recalled pages, save facts and live scene. If it isn't running, the app says so.
+- **Answers from the save:** for "where was I?", "what's next?" and "how many…?", code writes the answer from the save and
+  Fahdon only adds a short remark, which is dropped if it names or counts anything. A number the save doesn't keep is
+  called unknown instead of being replaced by a similar one.
+- **Story telling:** "tell me my story from the beginning" is told a couple of quests at a time, so the small model can't
+  skip ahead. Code checks each part against the quest journal. After three failed tries, that part is told in the
+  journal's own words. Your next step is written from the save.
+- **Fewer tics:** stock phrases he used in his last few answers ("keep walking", "are you testing me?") are cut from new
+  ones and from the history he is shown, so he doesn't copy himself.
 - **Streaming guard:** blocks sentences that name story quests you haven't started, and strips stray markup.
+- **Question sorting:** with a [TypeSafe](https://typesafe.ai) key, its hosted model Jev decides what kind of question it is (14
+  labels, about 0.4 s), and a few local rules correct its known mistakes. This sends each question and the one before it to
+  TypeSafe. Without a key, or offline, the local router does it.
 - **Groq (optional):** turns speech into text for voice mode and writes the memory notes. It never answers questions.
-- **Conversation memory:** the last 12 exchanges are kept word for word. Older ones become short notes. A note about the
-  player must be backed by the player's own words, and Fahdon's claims are never kept, only his promises and what he
-  said he didn't know. Memory is kept per character, and the player can make him forget everything.
+- **Conversation memory:** the last 12 exchanges are kept word for word. Older ones become short notes. With a
+  TypeSafe key, Jev decides which notes are true to what you said and will matter later, so it is sent each new note and
+  your lines behind it. Code still drops names and numbers you never said. Without Jev, stricter word rules decide. Of
+  Fahdon's own words, only promises he can keep by talking are noted. Memory is kept per character, and the player can
+  make him forget everything.
 - **Phone access:** the same app over [Tailscale](https://tailscale.com), behind a password. It listens only on the
   PC's private Tailscale address, and game and key settings stay desktop-only.
 - **In-game plugin (C++):** CommonLibSSE-NG plugin with three modes: chat (pauses the game), quick panel
@@ -68,7 +82,7 @@ The local model also has its own, much larger suite, further down.
 | Layer | Eval | Result |
 |---|---|---|
 | Retrieval | 50 labeled lore queries ([`eval/retrieval`](eval/retrieval)) | **hit@8 98%, hit@3 92%, MRR 0.81, ~22 ms** (hybrid). A cross-encoder re-ranker was tested and **dropped**: it added ~930 ms with no hit@8 gain. |
-| Router | 62 held-out phrasings across 13 intents ([`eval/router`](eval/router)) | **97% pass (60/62)**, typo questions 3/3, entity linking 8/9, **13 ms** p50 |
+| Router | 120 messy phone-style questions written blind by another model ([`compare_jev.py`](eval/router/compare_jev.py)) | **92% (111/120)** with Jev, ~0.3–0.4 s. The local router alone gets **81%** in 0.1 s on the same set (68% on an earlier one). On 62 tidy questions ([`eval/router`](eval/router)) its fast part, without the local model's second opinion, passes 59 in **13 ms**. |
 | Answers (end to end) | 39 questions: lore, the player's game, spoilers, unanswerable, off-topic, prompt injection ([`eval/answers`](eval/answers)) | Local model (ft3), rule checks only: **74% pass (29/39)**: lore 12/15, the player's game 9/9, spoilers 4/4, injections 2/2, unanswerable and off-topic 0/7. First text in **0.71 s** (p50). |
 | Save parsing | golden tests on 21 real saves ([`app/tests`](app/tests)) | **0 errors**; 62,598 quest alias fills decoded; 2,274 quests read in 0.84 s |
 | Quest guide | the author's active quests | current walkthrough step located for **17/17** quests |
@@ -115,10 +129,11 @@ Two thirds of the conversation tests still fail, mostly through repetition or in
 
 ## Known issues
 
-- **He can still get facts wrong**, even with the right page in front of him. Asked who Delphine is, he called her a
-  Thalmor agent in one check.
+- **He can still get facts wrong**, even with the right page in front of him. For people, he is now given
+  the opening of their wiki article, which fixed most "who is…" answers I tried.
 - **Memory is strict.** If the player only answers "no" to his question, the decision isn't noted.
-- **"Tell me my whole story so far" gets a thin answer** from the local model.
+- **Long stories are complete but not perfect.** He can still mix up small details or the order of
+  two quests.
 - Nothing is packaged: there is no installer, and the fine-tuned weights aren't published.
 
 ## Repository layout
@@ -138,7 +153,8 @@ plan.md, technical-design.md   original design notes and decision log
 
 Windows, Skyrim SE/AE, Python 3.11, a GPU with about 3.5 GB of free memory, and the local model. A free
 [Groq](https://console.groq.com) API key is optional, for voice and better memory notes. It is stored in Windows
-Credential Manager, not in the project's files.
+Credential Manager, not in the project's files. A TypeSafe key is optional too, for better question
+sorting and memory notes: put `TYPESAFE_API_KEY=...` in `.env` (git-ignored). `FAHDON_JEV=off` switches it off.
 
 ```powershell
 pip install -r app/requirements.txt

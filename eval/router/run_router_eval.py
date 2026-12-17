@@ -60,7 +60,7 @@ def main() -> None:
     results, lat = [], []
     entity_total = entity_ok = 0
     for c in cases:
-        router.last_entities, router.last_intents = [], []          # every case is a fresh conversation
+        router.forget()          # every case is a fresh conversation
         t = time.perf_counter()
         q = speller.correct(c["q"])
         u = router.understand(q)

@@ -5,11 +5,12 @@ How it works (design agreed with the user; see eval/reports or the project notes
   - When BATCH exchanges have fallen out of that window, a background job turns them into short notes
     ("The player named their horse Shadowmere Jr.") and drops them from the window store.
   - Notes are written by Groq, or, when Groq is unavailable, by the local model with its fine-tune switched OFF
-    (plain Qwen3-4B, constrained to JSON). Every note is CHECKED against the lines it came from: names and
-    numbers must appear there, and most of its content words too; anything else is thrown away.
+    (plain Qwen3-4B, constrained to JSON). Names and numbers must appear in
+    the lines it came from. Whether the player really said it and it will matter later is judged by Jev
+    (nlu/jev.py); without Jev, most of its words must appear there too (supported) and useful() decides.
   - Being SAID doesn't make it true: Fahdon gets lore and the player's journey wrong sometimes, and a note would turn
     that mistake into a memory. So a note about the player must be backed by the player's own lines, and a note about
-    Fahdon is kept only if it is a promise or something he said he didn't know (worth_keeping).
+    Fahdon is kept only if it is a promise, (worth_keeping).
   - Notes are append-only (never re-summarised, so errors can't compound). Over the size cap, the oldest notes
     of the least important kinds go first; promises, names and decisions stay longest.
   - Everything persists per character (%LOCALAPPDATA%/LLMCompanion/memory/<name>.json), so he remembers across
@@ -59,9 +60,7 @@ From the NEW lines only, write the notes worth remembering in later talks:
 - promise: something Fahdon or the player promised or planned to do
 - name: a name the player gave to something or someone (a horse, a house, a weapon)
 - decision: a choice the player made (a side, a guild, a target)
-- player: something the player said about themselves or their character
-- unknown: something Fahdon said he didn't know
-- joke: a running joke the player started
+- player: something true the player said about themselves or their character: what they like, want or are stuck on
 - other: anything else the player said that is clearly worth remembering
 Rules:
 - one short sentence per note, starting with "The player" or "Fahdon"
@@ -69,12 +68,13 @@ Rules:
 - keep the player's own tense: "I'm going to" -> "plans to", "I'm joining" -> "is joining"; don't turn plans into done deeds
 - copy names and numbers exactly as written; refs = the exchange numbers the note comes from
 - Fahdon can be wrong. Never note what he claims about himself, the world, its people or the player's journey. The
-  only notes about Fahdon are his promises and what he said he didn't know
+  only notes about Fahdon are his promises
+- skip insults, teasing, jokes, boasts and absurd claims ("i eat rocks", "i killed the moon"), and what Fahdon doesn't know
 - a promise by Fahdon counts only if he can keep it by talking (warn, remind, tell, stay silent), not deeds in the
   world (send someone, fetch something, investigate)
 - never quote Fahdon's lines; never note greetings, weather, jokes in passing, "ok"/"lol", or questions alone
 - don't miss: names the player gave, promises by either of them, the player's choices and plans, facts about
-  the player, things Fahdon said he didn't know
+  the player
 - if nothing is worth keeping, return no notes
 Return JSON: {{"notes": [{{"text": "...", "kind": "...", "refs": [n]}}]}}"""
 
@@ -94,23 +94,32 @@ def _stem(w: str) -> str:
         if w.endswith(suf) and len(w) - len(suf) >= 3:
             w = w[:-len(suf)]
             break
-    return w[:5]
+    return (w[:-1] if w.endswith("e") and len(w) > 3 else w)[:5]       # "hates" and "hate" are the same word
 
 
-def verify(note: str, source: str) -> bool:
-    """Is every name/number in the note in the source lines, and are most of its content words there too?"""
+def names_backed(note: str, source: str) -> bool:
+    """Is every name and number in the note in the source lines?"""
     note = re.sub(r"\b([Pp]layer|[Ff]ahdon)['’]s\b", r"\1", note)        # "The player's horse": not a content word
     src = source.lower()
     for i, tok in enumerate(_CAP_OR_NUM.findall(note)):
-        t = tok.lower().strip(".,")
+        t = tok.lower().strip(".,'’")
         if t in _FREE or (i == 0 and t in ("the", "fahdon")):
             continue
         if t not in src:
             return False
+    return True
+
+
+def verify(note: str, source: str) -> bool:
+    """names_backed, and are most of the note's content words in the source lines too? Strict: it also turns down true
+    notes in other words ("a stealth archer" for "going full sneak archer"), so Jev is asked first when it can be."""
+    if not names_backed(note, source):
+        return False
+    note = re.sub(r"\b([Pp]layer|[Ff]ahdon)['’]s\b", r"\1", note)
     content = [w for w in _WORD.findall(note.lower()) if w not in _FREE and len(w) > 3]
     if not content:
         return False
-    stems = {_stem(w) for w in _WORD.findall(src)}
+    stems = {_stem(w) for w in _WORD.findall(source.lower())}
     return sum(_stem(w) in stems for w in content) / len(content) >= 0.6
 
 
@@ -127,6 +136,23 @@ def worth_keeping(text: str, kind: str) -> bool:
         return True
     return low.startswith("fahdon") and bool((kind == "promise" and _PROMISES.search(low)) or
                                              (kind == "unknown" and _UNKNOWNS.search(low)))
+
+
+_USEFUL_PROMISE = re.compile(r"\b(remind|warn|tell|explain|teach|call|read|help|not (to )?(mention|speak|spoil|say))\b")
+_JUNK = re.compile(r"\b(claim\w*|insult\w*|jok(e|es|ed|ing)|teas\w*|swear\w*|curse[sd]?|threat\w*|mock\w*|eats?|eating|"
+                   r"not played|haven't played|long time)\b")
+
+
+def useful(text: str, kind: str) -> bool:
+    """Will it matter in a later talk? Real play filled his memory with "The player claims to eat rocks" and "Fahdon does
+    not know the word 'wifi'", and every note is read with every question. Kept: what the player named, chose, plans,
+    likes or is stuck on, and promises he can keep by talking."""
+    low = text.lower().replace("’", "'")
+    if kind in ("unknown", "joke") or _JUNK.search(low):
+        return False
+    if low.startswith("fahdon"):
+        return kind == "promise" and bool(_USEFUL_PROMISE.search(low))
+    return "fahdon" not in low or kind in ("promise", "name")
 
 
 def supported(text: str, kind: str, exchanges: list[dict]) -> bool:
@@ -154,12 +180,15 @@ def _parse(text: str) -> dict | None:
 
 class Memory:
     def __init__(self, character: str, summarize: Callable[[list[dict]], str | None] | None = None,
-                 root: Path | None = None, background: bool = True):
+                 root: Path | None = None, background: bool = True,
+                 matters: Callable[[str, str, bool], bool | None] | None = None):
+        """`matters(note, player's lines, check them?)`: is it worth keeping? (Jev; None = can't say, so the rules decide.)"""
         self.character = character or "unknown"
         safe = re.sub(r"[^\w-]+", "_", self.character).strip("_") or "unknown"
         self.path = (root or memory_root()) / f"{safe}.json"
         self.summarize = summarize          # messages -> raw model text (None: no compaction, window only)
         self.background = background
+        self.matters = matters
         self.lock = threading.RLock()
         self._job: threading.Thread | None = None
         self.next_no = 1
@@ -260,6 +289,7 @@ class Memory:
         except Exception as e:              # both engines down: keep the lines, try again after the next turn
             raw, self.last_error = None, f"{e.__class__.__name__}: {e}"
         data = _parse(raw) if raw else None
+        fresh = self._worth_adding((data or {}).get("notes") or [], spill, existing)    # may ask Jev: not under the lock
         with self.lock:
             if data is None:
                 if len(self.recent) > WINDOW + MAX_BACKLOG:       # never let the store grow without bound
@@ -267,22 +297,39 @@ class Memory:
                     self._save()
                 return -1
             nos = {r["no"] for r in spill}
-            added = 0
-            for n in data.get("notes") or []:
-                text = re.sub(r"\s+", " ", str(n.get("text", ""))).strip()
-                kind = n.get("kind") if n.get("kind") in KINDS else "other"
-                if not text or len(text) > 220 or not supported(text, kind, spill):
-                    continue
-                if any(_similar(text, m["text"]) for m in self.notes):
-                    continue
-                refs = [r for r in n.get("refs") or [] if isinstance(r, int) and r in nos] or sorted(nos)[:1]
+            for text, kind, cited in fresh:
+                refs = [r for r in cited if isinstance(r, int) and r in nos] or sorted(nos)[:1]
                 self.notes.append({"text": text, "kind": kind, "refs": refs, "at": int(time.time())})
-                added += 1
+            added = len(fresh)
             self._prune()
             done = {r["no"] for r in spill}
             self.recent = [r for r in self.recent if r["no"] not in done]
             self._save()
             return added
+
+    def _worth_adding(self, notes: list[dict], spill: list[dict], existing: list[str]) -> list[tuple[str, str, list]]:
+        """The notes that are new, true and will matter in a later talk. Jev judges that from the player's own lines; code
+        always checks the names and numbers, and what Fahdon promised. Without Jev, supported() and useful() decide."""
+        out, known = [], list(existing)
+        for n in notes:
+            if not isinstance(n, dict):
+                continue
+            text = re.sub(r"\s+", " ", str(n.get("text", ""))).strip()
+            kind = n.get("kind") if n.get("kind") in KINDS else "other"
+            if not text or len(text) > 220 or not worth_keeping(text, kind) or any(_similar(text, k) for k in known):
+                continue
+            refs = n.get("refs") if isinstance(n.get("refs"), list) else []
+            his, true = text.lower().startswith("fahdon"), supported(text, kind, spill)
+            if not true and (his or not names_backed(text, "\n".join(e["q"] for e in spill))):
+                continue
+            said = "\n".join([e["q"] for e in spill if e["no"] in refs] or [e["q"] for e in spill])
+            verdict = self.matters(text, said, not his) if self.matters else None
+            if verdict is None:
+                verdict = true and useful(text, kind)
+            if verdict:
+                out.append((text, kind, refs))
+                known.append(text)
+        return out
 
     def _prune(self) -> None:
         while sum(len(n["text"]) + 3 for n in self.notes) > NOTES_CHARS and self.notes:

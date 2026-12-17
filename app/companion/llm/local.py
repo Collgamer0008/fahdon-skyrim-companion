@@ -89,5 +89,17 @@ class LocalEngine:
         stats.model = LOCAL_MODEL_NAME
         stats.total_s = time.perf_counter() - t0
 
+    def choose(self, messages: list[dict], options: list[str], timeout: float = 3.0) -> str | None:
+        """One of `options`, picked by plain Qwen (fine-tune off); None if it can't answer in time."""
+        body = {"messages": messages, "temperature": 0, "max_tokens": 12, "cache_prompt": True,
+                "grammar": "root ::= " + " | ".join(f'"{o}"' for o in options),
+                "chat_template_kwargs": {"enable_thinking": False}, "lora": [{"id": 0, "scale": 0.0}]}
+        try:
+            r = self.client.post(f"{self.base_url}/v1/chat/completions", json=body, timeout=timeout)
+            answer = r.json()["choices"][0]["message"]["content"].strip()
+        except (httpx.HTTPError, ValueError, KeyError, IndexError):
+            return None
+        return answer if answer in options else None
+
     def complete(self, messages: list[dict], **kw) -> str:
         return "".join(self.stream(messages, **kw)).strip()

@@ -23,12 +23,16 @@ from ..llm.gateway import LLMError, LLMGateway, StreamStats  # noqa: E402
 from ..llm.local import LocalEngine  # noqa: E402
 from ..memory import Memory, make_summarizer  # noqa: E402
 from ..lore.index import Embedder  # noqa: E402
+from ..nlu.jev import make_jev  # noqa: E402
+from ..nlu.judge import make_judge  # noqa: E402
 from ..nlu.router import EntityLinker, LinkedEntity, Router, Understanding  # noqa: E402
 from ..guide.pack import GuidePack  # noqa: E402
 from ..nlu.speller import Speller  # noqa: E402
 from ..journal.journal import Journal  # noqa: E402
 from ..prompting.messages import REPLY_TOKENS, build_messages  # noqa: E402
 from ..world.store import EMBED_MODEL, WorldStore  # noqa: E402
+from ..guards import habits  # noqa: E402
+from . import lead, story  # noqa: E402
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 _NOT_WITH_BOOK = {"CHITCHAT", "META_HELP", "PROGRESS_OVERVIEW", "HISTORY", "NEXT_STEP", "STATS"}
@@ -62,7 +66,7 @@ HELP_TEXT = (
     "What I know of your journey comes from your save; the lore comes from your game's texts and the UESP wiki."
 )
 
-RECAP_ASK = "Remind me where I am in my journey. A short recap, please."     # worded like the training data
+RECAP_ASK = "Remind me of my journey so far"
 NO_MODEL = ("Fahdon's local model isn't running. Start it on the PC (app/tools/start_local_model.ps1), then ask again.")
 
 
@@ -110,7 +114,8 @@ class Session:
         self.spoiler_level = spoiler_level
         self.builder = EvidenceBuilder(self.world, self.report, spoiler_level)
         known = {fk for fk, qp in self.report.quests.items() if qp.player_started}
-        self.router = Router(self.embedder, EntityLinker(self.world.entities, known))
+        self.router = Router(self.embedder, EntityLinker(self.world.entities, known, self._common_words()), make_judge(self.local),
+                             reuse.router.jev if reuse is not None else make_jev())
         if reuse is not None and reuse.world is self.world:
             self.speller = reuse.speller
         else:
@@ -122,11 +127,21 @@ class Session:
         self.sessions = self.journal.sessions(self.save_path.name, self.snapshots)
         self.builder.sessions = self.sessions
         # his memory of talks with this character: recent exchanges word for word + verified notes (persisted)
-        self.memory = Memory(self.save.header.player_name, make_summarizer(self.local, self.groq))
+        self.memory = Memory(self.save.header.player_name, make_summarizer(self.local, self.groq),
+                             matters=self.router.jev.worth_remembering if self.router.jev else None)
         self.memory.recent = [r for r in self.memory.recent if r.get("a") != HELP_TEXT]   # saved by an older version
         self.history: list[tuple[str, str]] = self.memory.history()
         self.turns: list[Turn] = []
         self.startup_seconds = time.perf_counter() - t0
+
+    def _common_words(self) -> set[str]:
+        """Words the game's texts write in lower case: never someone's first name ("Old", "Night")."""
+        if not hasattr(self.world, "_common"):
+            self.world._common = set()
+            for c in self.world.lore.chunks:
+                if c.kind != "uesp":
+                    self.world._common.update(re.findall(r"\b[a-z]{4,}\b", c.text))
+        return self.world._common
 
     # ---- settings -----------------------------------------------------------------
     def set_spoiler_level(self, level: int) -> None:
@@ -222,11 +237,12 @@ class Session:
             yield FORGET_REPLY
             return
         t = time.perf_counter()
+        typed = question
         question = self.speller.correct(question)          # "dwemr" -> "dwemer", "elderscrools" -> "elder scrolls"
         turn.corrected = question
         self.builder.scene = scene
         entity = self._target_entity(target)
-        u = self.router.understand(question, target=entity)
+        u = self.router.understand(question, target=entity, typed=typed)
         if "SURROUNDINGS" in u.intents and not any(le.entity.kind == "location" for le in u.entities):
             here = self._scene_location(scene)
             if here is not None:
@@ -238,11 +254,17 @@ class Session:
             # "summarize this" sounds like "summarize my playthrough", but with a book in the crosshair
             # it is about the book: drop the recap-style readings
             u.intents = ["BOOK"] + [i for i in u.intents if i not in _NOT_WITH_BOOK]
+            u.story = False
         turn.understanding = u
         turn.timings["understand_ms"] = (time.perf_counter() - t) * 1000
 
         t = time.perf_counter()
         ev = self.builder.build(u)
+        if target is not None or (u.intents and u.intents[0] != "STATS"):
+            ev.lead = ""                         # the count itself was only a side question
+        if target is None:
+            ev.lead = lead.write_lead(question, u, self.report, self.sessions, scene, self.builder.quick_step,
+                                      len(self.turns)) or ev.lead
         if entity is not None and entity.kind == "book":
             self.builder.book_passages(ev, entity.formkey)
         turn.evidence = ev
@@ -264,13 +286,26 @@ class Session:
         guard = StreamGuard(self.blocked_names(question, ev))
         turn.stats = StreamStats()
         parts: list[str] = []
-        for piece in guard.filter(self.local.stream(turn.messages, stats=turn.stats,
-                                                    max_tokens=200 if style in ("quick", "voice") else REPLY_TOKENS)):
+        recent = [a for _q, a in self.history]
+        if story.can_tell(ev):
+            pieces = guard.filter(self._story(question, ev, turn.stats))
+        elif ev.lead and u.intents[0] == "STATS":
+            pieces = [ev.lead]               # nothing to add to a number: he made up a thirteenth dragon
+        elif ev.lead:
+            pieces = guard.filter(lead.answer(self.local, turn.messages, ev.lead, turn.stats,
+                                              lambda s: habits.worn_out(s, recent)))
+        else:
+            pieces = habits.fresh(guard.filter(self.local.stream(
+                turn.messages, stats=turn.stats, max_tokens=200 if style in ("quick", "voice") else REPLY_TOKENS)), recent)
+        for piece in pieces:
             parts.append(piece)
             yield piece
         turn.answer = "".join(parts).strip()
         turn.timings["blocked_sentences"] = guard.blocked_sentences
         self._remember(question, turn.answer)
+
+    def _story(self, question: str, ev: Evidence, stats: StreamStats) -> Iterator[str]:
+        return story.tell(self.local, question, ev, self.spoiler_level, stats, self.save.header.player_name)
 
     def _need_model(self) -> None:
         if not self.local.available(force=True):
@@ -306,13 +341,12 @@ class Session:
             return
         ev = Evidence()
         ev.add(self.builder.character_card())
-        self.builder.storyline_facts(ev)
-        self.builder.active_quest_facts(ev, limit=6)
-        self.builder.journal_sessions(ev)
+        self.builder.story_facts(ev)
         self._need_model()
         guard, stats, parts = StreamGuard(self.blocked_names("", ev)), StreamStats(), []
-        for piece in guard.filter(self.local.stream(build_messages(RECAP_ASK, ev, self.spoiler_level, []),
-                                                    max_tokens=400, stats=stats)):
+        pieces = (self._story(RECAP_ASK, ev, stats) if story.can_tell(ev) else
+                  self.local.stream(build_messages(RECAP_ASK, ev, self.spoiler_level, []), max_tokens=400, stats=stats))
+        for piece in guard.filter(pieces):
             parts.append(piece)
             yield piece
         text = "".join(parts).strip()

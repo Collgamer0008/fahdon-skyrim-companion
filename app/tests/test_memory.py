@@ -114,3 +114,43 @@ def test_wrong_notes_from_before_are_dropped_on_load(tmp_path):
         {"text": "Fahdon claims Hermaeus Mora is dead.", "kind": "other"},
         {"text": "The player named their sword Gutripper.", "kind": "name"}]}), encoding="utf-8")
     assert Memory("Hilde", None, root=tmp_path).note_texts() == ["The player named their sword Gutripper."]
+
+
+def _notes_with(tmp_path, matters, *notes):
+    data = json.dumps({"notes": [{"text": t, "kind": k, "refs": [1]} for t, k in notes]})
+    m = Memory("Hilde", lambda msgs: data, root=tmp_path, background=False, matters=matters)
+    m.record("my horse is Biscuit, and I ate a sweetroll", "Good.")
+    for _ in range(WINDOW + BATCH):
+        m.record("hm", "Yes.")
+    return m.note_texts()
+
+
+HORSE, ROLL = ("The player's horse is Biscuit.", "name"), ("The player ate a sweetroll.", "player")
+
+
+def test_jev_decides_which_true_notes_are_kept(tmp_path):
+    asked = []
+
+    def matters(note, said, check):
+        asked.append((note, said))
+        return "horse" in note
+
+    kept = _notes_with(tmp_path, matters, HORSE, ROLL, ("The player owns Breezehome.", "player"))
+    assert kept == [HORSE[0]]
+    assert (ROLL[0], "my horse is Biscuit, and I ate a sweetroll") in asked
+    assert not any("Breezehome" in note for note, _ in asked)         # a name nobody said: dropped before Jev sees it
+
+
+def test_jev_may_accept_a_true_note_in_other_words(tmp_path):
+    other_words = ("The player owns a steed known as Biscuit.", "player")
+    assert _notes_with(tmp_path, lambda note, said, check: True, other_words) == [other_words[0]]
+    assert _notes_with(tmp_path / "b", None, other_words) == []      # the word check alone can't tell
+
+
+def test_word_check_matches_hates_with_hate():
+    assert verify("The player hates mages.", "i really hate mages btw")
+
+
+def test_rules_decide_when_jev_cannot(tmp_path):
+    joke = ("The player claims to have eaten a sweetroll.", "player")
+    assert _notes_with(tmp_path, lambda note, said, check: None, HORSE, joke) == [HORSE[0]]

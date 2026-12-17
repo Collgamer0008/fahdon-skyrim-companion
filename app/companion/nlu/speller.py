@@ -18,6 +18,9 @@ CLOSE_WHOLE = 90        # a whole-word match this close is preferred over splitt
 
 _WORD = re.compile(r"[A-Za-z][A-Za-z'\-]*")
 
+# Words players use that Skyrim's texts don't ("recap" used to become "rec ap")
+MODERN_WORDS = "recap playthrough app ai bro savegame questline storyline timeline"
+
 
 class Speller:
     def __init__(self, vocabulary: dict[str, int]):
@@ -29,7 +32,7 @@ class Speller:
         db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.lore_vocab USING fts5vocab(main, lore_fts, 'row')")
         vocab = {t: d for t, d in db.execute("SELECT term, doc FROM temp.lore_vocab WHERE doc >= ?", (MIN_DOCS,))
                  if t.isalpha()}
-        for name in extra_names:
+        for name in (*extra_names, MODERN_WORDS):
             for w in _WORD.findall(name.lower()):
                 vocab.setdefault(w, MIN_DOCS)
         return Speller(vocab)

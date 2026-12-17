@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import random
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -29,6 +29,9 @@ MAX_SESSIONS = 10        # journal sessions given to the model at once (first + 
 MAX_UESP = 3             # at most this many UESP wiki passages per answer
 GUIDE_SECTION_CHARS = 1800   # walkthrough text per section handed to the model
 OBJECTIVE_ECHO = 66          # how much of an active objective a question must echo to pick that quest
+STORY_CHARS = 4200           # journal text for a whole storyline, shared out over its chapters
+CHAPTER_CHARS = 420
+ABOUT_CHARS = 1200           # journal lines about one quest/person/place
 BOOK_PARTS = 4               # parts of a pointed-at book handed to the model (~1,000 words)
 
 # "Surprise me" draws from bite-sized lore, not dialogue.
@@ -47,6 +50,27 @@ HIGHLIGHT_STATS = [
 ]
 
 
+_STAT_FILLER = set("""how many much have has had i my me the a an of in so far did do does done what is are was were total
+number count till now ever you we our tell exactly time there to been for and or on at got get this game""".split())
+_STAT_VERBS = {"kill": "kill", "slay": "kill", "slain": "kill", "murder": "murder", "find": "found", "found": "found",
+               "discover": "discover", "collect": "collect", "complete": "complet", "complet": "complet", "finish": "complet", "clear": "clear",
+               "read": "read", "learn": "learn", "steal": "stolen", "stole": "stolen", "pick": "pick", "open": "pick"}
+
+
+def _singular(w: str) -> str:
+    """Rough, for matching only: dragons -> dragon, killed -> kill, wolves -> wolf."""
+    if w.endswith("ves"):
+        return w[:-3] + "f"
+    for suffix, keep in (("ied", "y"), ("ies", "y"), ("ed", ""), ("s", "")):
+        if w.endswith(suffix) and len(w) - len(suffix) >= 3 and not w.endswith("ss"):
+            return w[:-len(suffix)] + keep
+    return w
+
+
+def _stat_words(name: str) -> set[str]:
+    return {_singular(w) for w in re.findall(r"[a-z]+", name.lower())}
+
+
 @dataclass
 class Fact:
     text: str
@@ -59,10 +83,59 @@ class Evidence:
     lore: list[Hit] = field(default_factory=list)
     hidden_by_spoilers: int = 0
     guide_used: bool = False          # a walkthrough excerpt is among the facts
+    story: bool = False               # the player's story told from the start: needs more room (prompting/messages)
+    chapters: list[str] = field(default_factory=list)    # the story itself, in order (orchestrator/story.py)
+    story_now: list[str] = field(default_factory=list)   # whole sentences on where it stands now, for its ending
+    lead: str = ""                    # the answer itself, written from the save (orchestrator/lead.py)
 
     def add(self, text: str, source: str = "your save") -> None:
         if text and all(f.text != text for f in self.facts):
             self.facts.append(Fact(text, source))
+
+
+STORYLINE_TYPES = {"main_quest": 1, "dawnguard": 10, "dragonborn": 11}     # storylines.yaml key -> quest type
+
+
+def _clip(text: str, limit: int) -> str:
+    """Whole sentences up to `limit` characters (always at least the first one)."""
+    out = ""
+    for s in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if out and len(out) + len(s) + 1 > limit:
+            break
+        out = f"{out} {s}".strip()
+    return out
+
+
+_TO_YOU = [(re.compile(p), r) for p, r in [
+    (r"\b[Ii] was\b", "you were"), (r"\b[Ii] am\b", "you are"), (r"\b[Ii]'m\b", "you're"), (r"\b[Ww]e were\b", "you were"),
+    (r"\bI\b", "you"), (r"\b[Ww]e\b", "you"), (r"\b(me|us)\b", "you"), (r"\b([Mm]y|[Oo]ur)\b", "your"),
+    (r"\bmyself\b", "yourself")]]
+
+
+def _to_you(text: str) -> str:
+    """The quest journal is written by the player ("I escaped my execution"). Retelling it, the model sometimes made
+    those deeds Fahdon's own, so the story facts speak to the player instead ("you escaped your execution")."""
+    for rx, r in _TO_YOU:
+        text = rx.sub(r, text.replace("’", "'"))
+    return re.sub(r"(^|[.!?]\s+)(you)", lambda m: m[1] + "You", text)
+
+
+_EVENTS = re.compile(r"\b(4E 20\d|Alduin|(Last )?Dragonborn|return\w*|reform\w*|kill\w*|slay\w*|slain|die[sd]?|death|betray\w*|"
+                     r"murder\w*|assassin\w*|later|eventual\w*|would|after)\b")
+
+
+def introduction(text: str) -> str:
+    """Who someone is, from the opening of their UESP article, leaving out what happens in the game."""
+    text = re.sub(r"__NOTOC__|^\s*\"[^\"]*\"", "", text.strip()).strip()
+    text = re.sub(r"^\"[^\"]*\"\s*", "", text).replace(" in 4E 201", "")
+    first, *rest = re.split(r"(?<=[.!?])\s+(?=[A-Z])", text)
+    if _EVENTS.search(first):                  # keep the part before the event: "... one of the few surviving Blades"
+        cut = [m.start() for m in re.finditer(r",? (and|when|who|during|until|but|which)\b", first[:_EVENTS.search(first).start()])]
+        first = next((first[:i] + "." for i in cut if len(first[:i].split()) >= 5), "")
+    if not first:
+        return ""
+    second = rest[0] if rest and not re.search(r"\d", rest[0]) and not _EVENTS.search(rest[0]) else ""
+    return f"{first} {second}".strip()
 
 
 def play_time(game_date: str) -> str:
@@ -88,8 +161,11 @@ class EvidenceBuilder:
         self.scene: dict | None = None                    # live surroundings from the plugin, set per question
 
     # ---- shared pieces --------------------------------------------------------
-    def character_card(self) -> str:
+    def character_card(self, brief: bool = False) -> str:
         h = self.report.save.header
+        if brief:
+            return (f"The player's character is {h.player_name}, a {h.player_race.replace('Race', '')} "
+                    f"{'woman' if h.player_sex else 'man'}, level {h.player_level}.")
         where = (f"right now in {self._place_line()}" if self.scene else f"last saved in {h.player_location}")
         return (f"The player's character is {h.player_name}, a {h.player_race.replace('Race', '')} "
                 f"{'woman' if h.player_sex else 'man'}, level {h.player_level}, {where}. "
@@ -151,6 +227,73 @@ class EvidenceBuilder:
             objs = "; ".join(qp.objective_texts(qp.state.active_objectives())) or "none shown"
             ev.add(f"{sl.title} questline: step {sl.step} of {sl.total}, current quest \"{qp.name}\" "
                    f"({qp.status}). Current objective: {objs}. Latest journal entry: \"{qp.latest_journal() or ''}\"")
+
+    # ---- the whole story, in order ---------------------------------------------------------------
+    def story_facts(self, ev: Evidence, question: str = "", types: list[int] | None = None) -> None:
+        """The player's story so far, oldest first: one fact per chapter of a storyline, from the quest journal.
+        Scope: the storyline or guild the question names, otherwise the main quest plus a line on everything else."""
+        ev.story = True
+        low, types = question.lower(), list(types or [])
+        named = [sl for sl in self.report.storylines
+                 if STORYLINE_TYPES.get(sl.key) in types
+                 or (sl.key != "main_quest" and re.search(rf"\b{sl.title.lower()} (dlc|story|quest|main)", low))]
+        for sl in named or ([] if types else self.report.storylines[:1]):
+            ev.chapters += self._storyline_chapters(ev, sl)
+        for t in types:
+            if t not in STORYLINE_TYPES.values():
+                self.questline(ev, t)
+        for sl in (named or self.report.storylines) if ev.chapters else []:
+            goals = [g[0].lower() + g[1:] for g in self._goals(sl)]
+            if goals:
+                lead = "Your next step is to" if not ev.story_now else f"In the {sl.title} tale, you still have to"
+                ev.story_now.append(f"{lead} {' and '.join(goals[:2])}.")
+        if named or types:
+            return
+        for sl in self.report.storylines[1:]:
+            if sl.started:
+                self._storyline_chapters(ev, sl, limit=CHAPTER_CHARS // 2)
+        # guilds and the war: where each stands now. (The game marks both sides' joining quests as completed, so
+        # listing those would have the player join the Legion AND the Stormcloaks.)
+        for t in (5, 2, 3, 4, 9):
+            qps = [qp for qp in self.report.quests.values() if qp.quest.type == t and qp.is_player_facing
+                   and self._started(qp) and qp.latest_journal()]
+            now = [qp for qp in qps if qp.status == "in progress"] if t == 9 else qps
+            if now:
+                qp = max(now, key=lambda q: ((q.quest.editor_id or "").startswith("CWObj"), q.quest.editor_id or ""))
+                ev.add(f"{QUEST_TYPES[t]}: {_to_you(_clip(qp.latest_journal(), CHAPTER_CHARS // 2))}")
+        done = [qp.name for qp in self.report.completed_quests() if qp.quest.type in (7, 8) and qp.name]
+        if done:
+            done = sorted(set(done))
+            ev.add("Other adventures finished along the way: " + ", ".join(done[:14]) + ".")
+            if ev.chapters:
+                more = len(done) - 3
+                ev.story_now.insert(0, "Along the way you also finished " + ", ".join(done[:3]) +
+                                    (f" and {more} other adventures." if more > 1 else "."))
+
+    @staticmethod
+    def _goals(sl) -> list[str]:
+        if not sl.started or sl.finished:
+            return []
+        return [t for t in sl.current.objective_texts(sl.current.state.active_objectives()) if t]
+
+    def _storyline_chapters(self, ev: Evidence, sl, limit: int | None = None) -> list[str]:
+        """Adds one fact per started quest of the storyline, in order, then where it stands; returns the former."""
+        if not sl.started:
+            ev.add(f"{sl.title} questline: not started.")
+            return []
+        limit = limit or min(CHAPTER_CHARS, STORY_CHARS // len(sl.chapters))
+        chapters = []
+        for qp in sl.chapters:
+            state = "finished" if qp.completed else "NOT DONE YET, this is where you are now"
+            # no "Main Quest, ... (finished)": he told that as "you finished the main quest"
+            chapters.append(f"The quest \"{qp.name}\" ({state}): {_to_you(_clip(qp.latest_journal() or '', limit))}")
+            ev.add(chapters[-1])
+        if sl.finished:
+            ev.add(f"The {sl.title} questline is finished.")
+        else:
+            objs = "; ".join(self._goals(sl))
+            ev.add(f"{sl.title}: now at step {sl.step} of {sl.total}" + (f". Next: {objs}." if objs else "."))
+        return chapters
 
     def active_quest_facts(self, ev: Evidence, limit: int = MAX_ACTIVE_QUESTS) -> None:
         story = {sl.current.quest.formkey for sl in self.report.storylines if sl.current}
@@ -246,12 +389,34 @@ class EvidenceBuilder:
             ev.add(f"No started quest in the player's save involves the {kind} {entity.name}.")
 
     def stats(self, ev: Evidence, question: str) -> None:
-        words = set(re.findall(r"[a-z]+", question.lower())) - {"how", "many", "much", "have", "i", "my", "the"}
+        """Also writes the answer (ev.lead) for "how many ...": given only the facts, he still added a 13th dragon."""
+        counting = bool(re.search(r"\b(how (many|much)|number of|count)\b", question.lower()))
         stats = self.report.stats
-        matched = [k for k in stats if words & set(re.findall(r"[a-z]+", k.lower().rstrip("s")))
-                   or words & set(re.findall(r"[a-z]+", k.lower()))]
-        keys = matched or [k for k in HIGHLIGHT_STATS if k in stats]
+        words = {_singular(w) for w in re.findall(r"[a-z]+", question.lower())} - _STAT_FILLER
+        things = words - set(_STAT_VERBS)          # "dragons" in "how many dragons have I killed"
+        named = [k for k in stats if things & _stat_words(k)]
+        verbs = {_STAT_VERBS[w] for w in words & set(_STAT_VERBS)}
+        exact = [k for k in named if not verbs or verbs & _stat_words(k)]
+        if things and not exact:
+            # say so, or he passes off the nearest number: "dragons" got the number of undead
+            ev.add(f"The save keeps no count for exactly that ({' '.join(sorted(things))}), so the true number is unknown.")
+            if "dragon" in things and "Dragon Souls Collected" in stats:
+                ev.add(f"What the save does count: {stats['Dragon Souls Collected']} dragon souls absorbed, and a soul "
+                       "comes from a slain dragon.")
+                if counting:
+                    ev.lead = (f"No one kept a tally of the dragons themselves, only of their souls: you've absorbed "
+                               f"{stats['Dragon Souls Collected']}, each from a dead dragon.")
+                return
+        by_verb = [k for k in stats if verbs & _stat_words(k)] if not named else []
+        keys = exact or named or by_verb or [k for k in HIGHLIGHT_STATS if k in stats]
         ev.add("Statistics from the save: " + "; ".join(f"{k}: {stats[k]}" for k in keys[:20]) + ".")
+        asked = things | verbs
+        tight = [k for k in exact if _stat_words(k) == asked]      # "quests completed", not each guild's count too
+        told = [f"{stats[k]:,} {k.lower()}" for k in (tight or [k for k in exact if stats[k]] or by_verb)[:6]]
+        if counting and told:
+            tally = (", ".join(told[:-1]) + " and " if told[1:] else "") + told[-1]
+            ev.lead = f"By my tally, {tally}." if exact or not things else \
+                f"No one kept a tally of exactly that. What I can give you: {tally}."
 
     # ---- lore -------------------------------------------------------------------
     def lore_allowed(self, chunk) -> bool:
@@ -277,7 +442,31 @@ class EvidenceBuilder:
         game = [h for h in hits if h.chunk.kind != "uesp"]
         keep = {id(h) for h in wiki + game[:k - len(wiki)]}
         ev.lore = [h for h in hits if id(h) in keep][:k]
+        own = {c.id: c for le in u.entities if (c := self._who_is(le.entity)) is not None}
+        if own:                # the search often returned only Delphine's lines, never the page saying who she is
+            ev.lore = ([Hit(c, 1.0) for c in list(own.values())[:2]] + [h for h in ev.lore if h.chunk.id not in own])[:k]
         ev.hidden_by_spoilers = sum(1 for h in unfiltered if not self.lore_allowed(h.chunk))
+
+    def _article(self, name: str):
+        """The opening of the UESP article with exactly this title, if there is one."""
+        if not hasattr(self.world, "_articles"):
+            self.world._articles = {}
+            for c in self.world.lore.chunks:
+                m = re.match(r"\[UESP wiki: (.+?)(?: — part 1/\d+)? \| ", c.header) if c.kind == "uesp" else None
+                if m and " — " not in m[1]:
+                    self.world._articles.setdefault(m[1].lower(), c)
+        return self.world._articles.get(name.lower())
+
+    def _who_is(self, entity):
+        """The article about this person or place. If the spoiler filter hides it (it tells of Skyrim's events) but the
+        player has met them in a quest, just the opening that says who they are, without those events."""
+        c = self._article(entity.name) if entity.kind in ("npc", "location", "faction") else None
+        if c is None or self.lore_allowed(c):
+            return c
+        if entity.kind != "npc" or not self._quests_involving(entity.formkey, entity.name):
+            return None
+        text = introduction(c.text)
+        return replace(c, text=text, quest=None) if text else None
 
     def book_passages(self, ev: Evidence, formkey: tuple[str, int], limit: int = BOOK_PARTS) -> None:
         """The text of a book the player is pointing at, first parts first, ahead of any other lore."""
@@ -360,6 +549,12 @@ class EvidenceBuilder:
                 unique.append(qp)
         return unique[:2], explicit
 
+    def quick_step(self, qp: QuestProgress) -> str | None:
+        """The walkthrough's one line on the current step, when the spoiler setting allows a hint."""
+        entry = self.guide.find(qp) if self.guide is not None and self.spoiler_level > SPOILER_NONE else None
+        i = entry.current_quick(qp) if entry is not None else None
+        return entry.quick[i] if i is not None else None
+
     def guide_facts(self, ev: Evidence, targets: list[QuestProgress]) -> None:
         """Walkthrough text for the player's current step only. HINTS gets just the short step and the section
         title (so vagueness doesn't depend on the model); DIRECTIONS the current section; FULL also the next one."""
@@ -408,15 +603,21 @@ class EvidenceBuilder:
 
     def journal_about(self, ev: Evidence, name: str) -> None:
         lines = events_about(self.sessions, name)
+        while len(lines) > 1 and sum(map(len, lines)) > ABOUT_CHARS:
+            lines.pop(0)                         # keep the newest: one huge fact would crowd out all the others
         if lines:
             ev.add(f"Journal entries about {name}, oldest first: " + " | ".join(lines), "your journal")
 
     # ---- main entry -------------------------------------------------------------
     def build(self, u: Understanding) -> Evidence:
         ev = Evidence()
-        ev.add(self.character_card())
         intents = set(u.intents)
+        small_talk = not intents - {"CHITCHAT", "META_HELP"}
+        ev.add(self.character_card(brief=small_talk))     # given his quests, he answers "hi" with a quest report
         self.live_facts(ev, detailed=bool(intents & {"SURROUNDINGS", "NPC", "LOCATION"}))
+        if u.story:
+            self.story_facts(ev, u.question, u.questline_types)    # first, so the facts budget never cuts it
+            return ev
         if intents & {"GUIDE", "NEXT_STEP"}:
             targets, explicit = self._guide_targets(u)
             self.guide_facts(ev, targets)    # first, so the facts budget never cuts the walkthrough
@@ -424,7 +625,7 @@ class EvidenceBuilder:
                 # a question about one quest gets help with that quest, not a tour of the others
                 intents.discard("NEXT_STEP")
                 u.intents = [i for i in u.intents if i != "NEXT_STEP"]
-        if intents & {"PROGRESS_OVERVIEW", "NEXT_STEP"} or not intents - {"CHITCHAT", "META_HELP"}:
+        if intents & {"PROGRESS_OVERVIEW", "NEXT_STEP"}:
             self.storyline_facts(ev)
             self.active_quest_facts(ev)
         if "PROGRESS_OVERVIEW" in intents:
